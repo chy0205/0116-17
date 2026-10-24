@@ -23,7 +23,11 @@ function doGet(e) {
       case 'getAttendanceReport': return JSONResponse(getAttendanceReport(role, group, e.parameter.bonusSheetName));
       case 'getAnnouncements': return JSONResponse(getAnnouncements());
       case 'getLocations': return JSONResponse(getLocationsData());
-      case 'getHomeworkConfig': return JSONResponse(getHomeworkConfig());
+      case 'getHomeworkConfig': 
+        if (e.parameter.force === '1') {
+          removeFromCache("hw_config");
+        }
+        return JSONResponse(getHomeworkConfig());
       case 'getHomeworkReport': return JSONResponse(getHomeworkReport(topic));
       case 'getUserHomeworkHistory': return JSONResponse(getUserHomeworkHistory(group, name));
       case 'getBonusStats': return JSONResponse(getBonusStats(e.parameter.sheetName));
@@ -479,7 +483,7 @@ function getHomeworkConfig() {
     let questions = [];
     try { questions = row[2] ? JSON.parse(row[2].toString()) : []; } catch (e) {}
     return { 
-      topic: row[0].toString(), 
+      topic: row[0] != null ? row[0].toString().trim() : "", 
       minChars: parseInt(row[1]) || 0, 
       questions: questions,
       showReflection: row[3] !== 'N', // 預設為 Y
@@ -508,7 +512,7 @@ function handleUpdateHomeworkSettings(configStr) {
 
 function handleSubmitHomework(data) {
   const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
-  const sheetName = '作業_' + data.topic;
+  const sheetName = '作業_' + (data.topic || '').toString().trim();
   let sheet = ss.getSheetByName(sheetName) || ss.insertSheet(sheetName);
   let headers = ['時間戳記', '組別', '姓名', '作業主題', '心得內容', '參考網址'];
   let answersArr = [];
@@ -531,10 +535,10 @@ function handleSubmitHomework(data) {
   const finalHeaders = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
   const rowData = new Array(finalHeaders.length).fill('');
   rowData[0] = new Date();
-  rowData[1] = data.group;
-  rowData[2] = data.name;
-  rowData[3] = data.topic;
-  rowData[4] = data.reflection;
+  rowData[1] = (data.group || '').toString().trim();
+  rowData[2] = (data.name || '').toString().trim();
+  rowData[3] = (data.topic || '').toString().trim();
+  rowData[4] = data.reflection || '';
   rowData[5] = data.url || '';
   answersArr.forEach(ans => {
      const colIndex = finalHeaders.indexOf(ans.question);
@@ -546,35 +550,70 @@ function handleSubmitHomework(data) {
 }
 
 function getHomeworkReport(topic) {
-  const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
-  const sheet = ss.getSheetByName('作業_' + topic);
-  if (!sheet) return { success: true, data: [] };
-  const data = sheet.getDataRange().getValues();
-  if (data.length < 2) return { success: true, data: [] };
-  const list = data.slice(1).map(row => ({
-    group: row[1].toString(),
-    name: row[2].toString(),
-    reflection: row[4].toString(),
-    time: row[0] instanceof Date ? Utilities.formatDate(row[0], "GMT+8", "MM/dd HH:mm") : row[0].toString()
-  }));
-  return { success: true, data: list };
+  try {
+    const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+    const safeTopic = (topic || '').toString().trim();
+    const sheet = ss.getSheetByName('作業_' + safeTopic);
+    if (!sheet) return { success: true, data: [] };
+    const data = sheet.getDataRange().getValues();
+    if (data.length < 2) return { success: true, data: [] };
+    const list = data.slice(1)
+      .filter(row => row && (row[1] || row[2]))
+      .map(row => ({
+        group: row[1] != null ? row[1].toString().trim() : "",
+        name: row[2] != null ? row[2].toString().trim() : "",
+        reflection: row[4] != null ? row[4].toString() : "",
+        url: row[5] != null ? row[5].toString() : "",
+        time: row[0] instanceof Date ? Utilities.formatDate(row[0], "GMT+8", "MM/dd HH:mm") : (row[0] ? row[0].toString() : "")
+      }));
+    return { success: true, data: list };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
 }
 
 function getUserHomeworkHistory(group, name) {
-  const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
-  const history = [];
-  ss.getSheets().forEach(s => {
-    if (s.getName().indexOf('作業_') === 0) {
-      const topic = s.getName().replace('作業_', '');
-      const data = s.getDataRange().getValues();
-      data.slice(1).forEach(row => {
-        if (row[1] == group && row[2] == name) {
-          history.push({ topic: topic, time: row[0] instanceof Date ? Utilities.formatDate(row[0], "GMT+8", "yyyy/MM/dd HH:mm") : row[0].toString(), reflection: row[4] ? row[4].toString() : "", url: row[5] ? row[5].toString() : "" });
+  try {
+    const ss = SpreadsheetApp.openById(SPREADSHEET_ID);
+    const history = [];
+    const safeGroup = (group || '').toString().trim();
+    const safeName = (name || '').toString().trim();
+
+    ss.getSheets().forEach(s => {
+      const sName = s.getName();
+      if (sName.indexOf('作業_') === 0) {
+        const topic = sName.replace('作業_', '');
+        const data = s.getDataRange().getValues();
+        if (data.length >= 2) {
+          const headers = data[0];
+          data.slice(1).forEach(row => {
+            const rowGroup = row[1] != null ? row[1].toString().trim() : "";
+            const rowName = row[2] != null ? row[2].toString().trim() : "";
+            if (rowGroup === safeGroup && rowName === safeName) {
+              const answers = [];
+              if (headers.length > 6) {
+                for (let i = 6; i < headers.length; i++) {
+                  if (headers[i]) {
+                    answers.push({ question: headers[i], answer: row[i] != null ? row[i].toString() : "" });
+                  }
+                }
+              }
+              history.push({
+                topic: topic,
+                time: row[0] instanceof Date ? Utilities.formatDate(row[0], "GMT+8", "yyyy/MM/dd HH:mm") : (row[0] ? row[0].toString() : ""),
+                reflection: row[4] != null ? row[4].toString() : "",
+                url: row[5] != null ? row[5].toString() : "",
+                answers: answers
+              });
+            }
+          });
         }
-      });
-    }
-  });
-  return { success: true, data: history.sort((a,b) => new Date(b.time) - new Date(a.time)) };
+      }
+    });
+    return { success: true, data: history.sort((a,b) => new Date(b.time) - new Date(a.time)) };
+  } catch (err) {
+    return { success: false, error: err.message };
+  }
 }
 
 // ==========================================
