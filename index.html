@@ -292,6 +292,322 @@
         .hw-q-block:last-child {
             border-bottom: none;
         }
+    
+        /* V3 D｜現代卡片風：只調整呈現，不變更 API、權限及資料處理 */
+        :root { --emerald-primary:#0d9488; --emerald-dark:#0f766e; }
+        body { background:linear-gradient(160deg,#f0fdfa 0%,#f8fafc 35%,#f5f3ff 100%); color:#1e293b; }
+        body::before { content:""; position:fixed; width:420px; height:420px; border-radius:50%; top:-260px; right:-160px; background:radial-gradient(circle,rgba(45,212,191,.16),transparent 70%); pointer-events:none; z-index:-1; }
+        header { background:rgba(255,255,255,.88)!important; border-bottom:1px solid rgba(203,213,225,.65)!important; box-shadow:0 4px 24px rgba(15,23,42,.04); }
+        header h1 { letter-spacing:-.035em; }
+        header .bg-emerald-600 { background:linear-gradient(145deg,#14b8a6,#0f766e)!important; border-radius:13px; box-shadow:0 5px 14px rgba(13,148,136,.22); }
+        main.container { max-width:1060px!important; padding:clamp(14px,3vw,32px)!important; }
+        .glass-card { background:#fff; border:1px solid #e7edf4; border-radius:26px!important; box-shadow:0 12px 36px rgba(15,23,42,.055); }
+        .glass-card:hover { box-shadow:0 16px 42px rgba(15,23,42,.075); }
+        section[id^="view-"] > .glass-card, section[id^="view-"] > .rounded-3xl { margin-bottom:20px; }
+        section[id^="view-"] h2 { letter-spacing:-.035em; line-height:1.25; }
+        .btn-primary { background:linear-gradient(135deg,#14b8a6,#0d9488)!important; box-shadow:0 8px 22px rgba(13,148,136,.2)!important; border-radius:17px!important; }
+        .btn-primary:hover:not(:disabled) { box-shadow:0 12px 28px rgba(13,148,136,.28)!important; }
+        button, input, select, textarea { transition:box-shadow .2s,border-color .2s,background .2s,transform .2s; }
+        button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible, .nav-item:focus-visible { outline:3px solid rgba(20,184,166,.48); outline-offset:3px; }
+        input:not([type="checkbox"]):not([type="radio"]),select,textarea { border-radius:15px!important; }
+        .modal-content { border-radius:28px; border:1px solid #e2e8f0; }
+        .nav-bar { left:50%; right:auto; transform:translateX(-50%); width:min(100% - 24px,880px); bottom:10px; border:1px solid #e2e8f0; border-radius:24px; box-shadow:0 12px 45px rgba(15,23,42,.14); padding:9px 6px calc(env(safe-area-inset-bottom) + 9px); overflow-x:auto; scrollbar-width:none; justify-content:flex-start; }
+        .nav-bar::-webkit-scrollbar { display:none; }
+        .nav-item { flex:1 0 62px; padding:8px 5px; border-radius:16px; color:#64748b; gap:2px; font-size:.72rem; white-space:nowrap; }
+        .nav-item.active { background:#ccfbf1; color:#0f766e; transform:none; }
+        .nav-item svg { width:22px; height:22px; margin-bottom:1px; }
+        .nav-item.active svg { transform:none; }
+        .v3-welcome { padding:26px; border-radius:28px; background:linear-gradient(115deg,#0f766e,#0d9488 56%,#2dd4bf); color:white; box-shadow:0 16px 34px rgba(15,118,110,.18); margin:4px 0 22px; overflow:hidden; position:relative; }
+        .v3-welcome::after { content:""; position:absolute; width:220px; height:220px; border:45px solid rgba(255,255,255,.08); border-radius:50%; right:-85px; top:-100px; pointer-events:none; }
+        .v3-eyebrow { display:inline-block; padding:5px 11px; border-radius:999px; background:rgba(255,255,255,.16); font-size:12px; font-weight:800; letter-spacing:.06em; }
+        .v3-welcome h2 { margin:13px 0 6px; font-size:clamp(22px,3vw,30px); font-weight:900; color:white!important; }
+        .v3-welcome p { font-size:13px; color:#d9fffa; }
+        .v3-quick-title { font-size:17px; font-weight:900; color:#334155; margin:0 0 13px; }
+        .v3-quick-grid { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; margin-bottom:28px; }
+        .v3-quick-card { text-align:left; background:#fff; border:1px solid #e2e8f0; border-radius:23px; padding:20px 18px; box-shadow:0 7px 20px rgba(15,23,42,.04); display:flex; flex-direction:column; gap:10px; min-height:144px; cursor:pointer; }
+        .v3-quick-card:hover { border-color:#99f6e4; transform:translateY(-3px); box-shadow:0 12px 25px rgba(15,118,110,.11); }
+        .v3-quick-icon { width:44px; height:44px; border-radius:15px; display:grid; place-items:center; font-size:22px; background:#ccfbf1; }
+        .v3-quick-card:nth-child(2) .v3-quick-icon { background:#ede9fe; }
+        .v3-quick-card:nth-child(3) .v3-quick-icon { background:#fef3c7; }
+        .v3-quick-card:nth-child(4) .v3-quick-icon { background:#dbeafe; }
+        .v3-quick-card strong { display:block; color:#0f172a; font-size:15px; }
+        .v3-quick-card small { display:block; color:#64748b; font-size:12px; line-height:1.5; }
+        #view-login,#view-register { max-width:510px; margin:28px auto 0; }
+        #view-login .glass-card,#view-register .glass-card { padding:clamp(22px,5vw,40px)!important; }
+        #view-login .glass-card::before { content:"✦  CHONG HUA 17"; display:block; text-align:center; color:#0f766e; letter-spacing:.14em; font-size:12px; font-weight:900; margin-bottom:18px; }
+        @media(max-width:640px) {
+            body { padding-bottom:110px; }
+            header { padding:12px 14px!important; }
+            header h1 { font-size:15px!important; }
+            main.container { padding:14px!important; }
+            .v3-welcome { padding:23px 20px; border-radius:23px; }
+            .v3-quick-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:11px; }
+            .v3-quick-card { min-height:128px; padding:16px 14px; border-radius:19px; }
+            .nav-bar { bottom:6px; width:calc(100% - 12px); border-radius:20px; }
+            .nav-item { flex:1 0 59px; font-size:10px; }
+            .modal-content { padding:19px; border-radius:23px; }
+            section[id^="view-"] .p-8 { padding:20px!important; }
+        }
+        @media(prefers-reduced-motion:reduce) { .fade-in { animation:none; } .v3-quick-card:hover { transform:none; } }
+
+    
+        /* V3.1 管理後台與報表卡片一致化 */
+        #view-admin,#view-results,#view-questions { --v3-border:#e2e8f0; }
+        #view-admin > .flex:first-child,#view-results > .flex:first-child,#view-questions > .flex:first-child { padding:16px 4px 8px; }
+        #view-admin > .flex:first-child h2,#view-results > .flex:first-child h2,#view-questions > .flex:first-child h2 { font-size:clamp(21px,3vw,27px)!important; }
+        #admin-group-filter-container,#bonus-stats-container,#admin-homework-report-container,#quiz-config-container,
+        #view-results .grid > .glass-card,#view-results .grid > .bg-white,
+        #view-questions .glass-card { border-radius:25px!important; border:1px solid var(--v3-border); box-shadow:0 10px 30px rgba(15,23,42,.055); }
+        #bonus-stats-container { background:linear-gradient(180deg,#fff,#fbfffe); }
+        #admin-homework-report-container { background:linear-gradient(145deg,#fff,#f5f3ff); border-color:#ddd6fe; }
+        #admin-homework-report-container h3 { color:#4338ca!important; }
+        #attendance-report-list { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,285px),1fr)); gap:14px; }
+        #attendance-report-list > * { margin:0!important; min-width:0; border-radius:20px!important; }
+        #homework-report-list > * { border-radius:17px; }
+        #view-admin .mb-4.px-2 h3 { color:#334155!important; font-size:13px!important; letter-spacing:.06em; }
+        #view-admin button:not(.nav-item),#view-results button,#view-questions button { min-height:36px; }
+        #view-admin select,#view-results select,#view-questions select { background-color:#fff; }
+        #view-admin #quiz-config-container { background:linear-gradient(135deg,#172554,#0f172a)!important; border:1px solid #334155; }
+        #view-admin #quiz-config-container input { background:#1e293b; border:1px solid #475569!important; color:#fff; }
+        #view-admin #quiz-config-container label { color:#cbd5e1; }
+        #view-results .grid { gap:16px!important; }
+        #view-results .grid > div { min-width:0; border-radius:23px; }
+        .v3-admin-jump { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin-bottom:24px; }
+        .v3-admin-jump button { display:flex; gap:11px; align-items:center; padding:15px; text-align:left; background:#fff; border:1px solid #e2e8f0; border-radius:20px; box-shadow:0 6px 18px rgba(15,23,42,.04); cursor:pointer; }
+        .v3-admin-jump button:hover { border-color:#5eead4; background:#f0fdfa; }
+        .v3-admin-jump .v3-jump-icon { display:grid; place-items:center; width:39px; height:39px; flex-shrink:0; border-radius:13px; background:#ccfbf1; font-size:20px; }
+        .v3-admin-jump button:nth-child(2) .v3-jump-icon { background:#dbeafe; }
+        .v3-admin-jump button:nth-child(3) .v3-jump-icon { background:#ede9fe; }
+        .v3-admin-jump strong { font-size:13px; color:#0f172a; display:block; }
+        .v3-admin-jump small { font-size:11px; color:#64748b; display:block; margin-top:3px; }
+        @media(max-width:640px) {
+            .v3-admin-jump { grid-template-columns:1fr; gap:9px; }
+            .v3-admin-jump button { padding:12px 14px; border-radius:17px; }
+            #view-admin #bonus-stats-container,#view-admin #admin-homework-report-container,#view-admin #quiz-config-container { padding:18px!important; }
+            #view-admin .flex.justify-between { gap:10px; flex-wrap:wrap; }
+            #view-admin #admin-sync-attendance-btn,#view-admin #admin-region-report-btn { max-width:100%; white-space:normal; }
+            #view-admin #bonus-stats-container .h-64 { height:240px; }
+            #view-results .grid { grid-template-columns:minmax(0,1fr)!important; }
+        }
+
+    
+        /* V4 · 溫暖繽紛設計系統：僅視覺層，不更動資料、API、事件與既有 ID */
+        :root {
+            --friendly-mint:#56b9a3;
+            --friendly-mint-deep:#218a79;
+            --friendly-peach:#ffdfc7;
+            --friendly-lavender:#e9e2ff;
+            --friendly-sky:#deefff;
+            --friendly-cream:#fff9ed;
+            --friendly-ink:#30445b;
+            --friendly-border:#e7e9ef;
+            --emerald-primary:#218a79;
+            --emerald-dark:#176e60;
+        }
+        html { scroll-behavior:smooth; }
+        body {
+            background:radial-gradient(ellipse 600px 450px at 5% 0%,#fff0e8 0%,transparent 75%),
+                       radial-gradient(ellipse 650px 480px at 98% 12%,#e5f8f1 0%,transparent 74%),
+                       linear-gradient(165deg,#fffaf4 0%,#f7f8ff 51%,#f2fbf8 100%);
+            color:var(--friendly-ink);
+            padding-bottom:110px;
+        }
+        body::before { background:radial-gradient(circle,rgba(255,207,173,.27),transparent 70%); }
+        header {
+            background:rgba(255,255,255,.93)!important;
+            border-bottom:1px solid rgba(226,230,235,.9)!important;
+            box-shadow:0 8px 32px rgba(82,99,121,.055);
+            padding:14px clamp(16px,3vw,32px)!important;
+        }
+        header h1 { color:#30445b!important; font-weight:900; }
+        header .bg-emerald-600 {
+            background:linear-gradient(145deg,#ffb98e,#f19a9f)!important;
+            box-shadow:0 6px 15px rgba(240,154,159,.22);
+            border-radius:15px!important;
+        }
+        main.container { max-width:1100px!important; padding:clamp(15px,3vw,34px)!important; }
+        section[id^="view-"] > .flex:first-child { margin-bottom:22px; }
+        section[id^="view-"] h2 { color:#33445c; letter-spacing:-.035em; }
+        section[id^="view-"] h3 { letter-spacing:-.018em; }
+        .glass-card,
+        section[id^="view-"] .bg-white.rounded-3xl,
+        section[id^="view-"] .bg-white.rounded-2xl {
+            border:1px solid rgba(225,229,236,.85)!important;
+            border-radius:27px!important;
+            box-shadow:0 10px 34px rgba(77,91,117,.055);
+        }
+        .glass-card { background:rgba(255,255,255,.96); }
+        .glass-card:hover { box-shadow:0 14px 36px rgba(77,91,117,.075); }
+        .btn-primary {
+            background:linear-gradient(120deg,#63c6ac,#2fa58e)!important;
+            border-radius:18px!important;
+            box-shadow:0 8px 20px rgba(47,165,142,.19)!important;
+            font-weight:800;
+        }
+        .btn-primary:hover:not(:disabled) {
+            box-shadow:0 12px 26px rgba(47,165,142,.25)!important;
+            transform:translateY(-2px);
+        }
+        button:not(:disabled) { -webkit-tap-highlight-color:transparent; }
+        button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible {
+            outline:3px solid rgba(86,185,163,.52);
+            outline-offset:3px;
+        }
+        input:not([type="checkbox"]):not([type="radio"]),select,textarea {
+            border-radius:17px!important;
+            border-color:#e1e7ed;
+        }
+        input:not([type="checkbox"]):not([type="radio"]):focus,select:focus,textarea:focus {
+            border-color:#67bda9!important;
+            box-shadow:0 0 0 4px rgba(86,185,163,.12);
+        }
+        input:disabled,select:disabled,textarea:disabled { opacity:.72; cursor:not-allowed; }
+        .nav-bar {
+            background:rgba(255,255,255,.96);
+            border:1px solid #e7e9f0;
+            box-shadow:0 14px 40px rgba(68,86,109,.14);
+            border-radius:27px;
+            padding:10px 8px calc(env(safe-area-inset-bottom) + 10px);
+        }
+        .nav-item { color:#687b91; border-radius:19px; font-size:.72rem; }
+        .nav-item:hover { background:#f5f9f8; color:#247e70; }
+        .nav-item.active { background:#e2f7ee; color:#1f7c6b; box-shadow:inset 0 0 0 1px #d0eee3; }
+        .nav-item.active svg { transform:scale(1.07); }
+        .v3-welcome {
+            background:linear-gradient(110deg,#58bba7 0%,#67c7b4 58%,#94d9c5 100%)!important;
+            border-radius:32px;
+            box-shadow:0 18px 36px rgba(67,168,146,.18);
+        }
+        .v3-welcome::after { border-color:rgba(255,255,255,.13); }
+        .v3-welcome p { color:#f3fffa; }
+        .v3-quick-grid { gap:16px; }
+        .v3-quick-card {
+            border:1px solid #e9eaf0;
+            background:linear-gradient(155deg,#fff 0%,#fffdfb 100%);
+            border-radius:27px;
+            box-shadow:0 10px 25px rgba(72,88,110,.055);
+            min-height:151px;
+        }
+        .v3-quick-card:nth-child(1) { background:linear-gradient(155deg,#fff,#f0fcf5); }
+        .v3-quick-card:nth-child(2) { background:linear-gradient(155deg,#fff,#f6f2ff); }
+        .v3-quick-card:nth-child(3) { background:linear-gradient(155deg,#fff,#fff6e9); }
+        .v3-quick-card:nth-child(4) { background:linear-gradient(155deg,#fff,#edf7ff); }
+        .v3-quick-card:hover { border-color:#a7decf; box-shadow:0 15px 28px rgba(86,164,146,.13); }
+        .v3-quick-icon { background:#ddf5e9; border-radius:17px; }
+        .v3-quick-card:nth-child(2) .v3-quick-icon { background:#e9e2ff; }
+        .v3-quick-card:nth-child(3) .v3-quick-icon { background:#ffecd3; }
+        .v3-quick-card:nth-child(4) .v3-quick-icon { background:#deefff; }
+        .v3-quick-card strong { color:#35455d; }
+        .v3-quick-card small { color:#697b90; }
+        #view-login .glass-card,#view-register .glass-card {
+            background:linear-gradient(155deg,#fff 0%,#fffaf7 100%);
+            border-radius:34px!important;
+            box-shadow:0 18px 48px rgba(100,106,135,.09);
+        }
+        #view-login h2,#view-register h2 { color:#2b796e!important; }
+        #view-quiz .question-card,#view-quiz .bonus-card {
+            border-radius:24px!important;
+            border:1px solid #e6eceb!important;
+            border-left:5px solid #71c8b0!important;
+            background:#fff!important;
+            box-shadow:0 8px 25px rgba(82,109,109,.055);
+        }
+        #view-quiz .bonus-card { border-left-color:#f5bc79!important; background:#fffdf8!important; }
+        #view-quiz input[type="radio"],#view-quiz input[type="checkbox"] { accent-color:#299a84; width:18px; height:18px; }
+        #view-results #quiz-history-list,#view-results #hw-history-list {
+            background:#fffdfa!important;
+            border-radius:0 0 24px 24px!important;
+            border-color:#e9ebf0!important;
+        }
+        #view-results #quiz-history-list > div:not(.text-center),
+        #view-results #hw-history-list > div:not(.text-center) {
+            border:1px solid #e6e9ef!important;
+            border-radius:21px!important;
+            background:linear-gradient(110deg,#fff,#fbfffd)!important;
+            box-shadow:0 5px 15px rgba(83,106,117,.035);
+        }
+        #view-results #quiz-history-list > div:not(.text-center):hover {
+            border-color:#a6dacb!important;
+            background:#f5fffa!important;
+        }
+        #view-results h3.bg-emerald-50 { background:#e6f7ee!important; color:#247d6d!important; }
+        #view-results h3.bg-indigo-50 { background:#f0eaff!important; color:#6d5ca3!important; }
+        #view-attendance .glass-card,#view-homework .glass-card,#view-questions .glass-card,
+        #view-admin .glass-card { border-radius:27px!important; }
+        .modal { background:rgba(43,57,74,.45); backdrop-filter:blur(7px); }
+        .modal-content { border-radius:30px; border:1px solid #e9e9f0; box-shadow:0 26px 70px rgba(39,52,72,.19); }
+        .v3-admin-jump button { background:linear-gradient(140deg,#fff,#fbfffd); border-radius:23px; border-color:#e6e9ef; }
+        .v3-admin-jump button:nth-child(2) { background:linear-gradient(140deg,#fff,#f8f5ff); }
+        .v3-admin-jump button:nth-child(3) { background:linear-gradient(140deg,#fff,#fff8ef); }
+        .v3-admin-jump .v3-jump-icon { background:#e0f6e9; border-radius:16px; }
+        .v3-admin-jump button:nth-child(2) .v3-jump-icon { background:#e9e2ff; }
+        .v3-admin-jump button:nth-child(3) .v3-jump-icon { background:#ffecd3; }
+        #view-admin #quiz-config-container {
+            background:linear-gradient(135deg,#e9f8f1,#f0f6ff)!important;
+            border:1px solid #d9eae8!important;
+            color:#30445b!important;
+        }
+        #view-admin #quiz-config-container input {
+            background:#fff!important; color:#30445b!important; border:1px solid #d8e4e4!important;
+        }
+        #view-admin #quiz-config-container label { color:#40596b!important; }
+        #view-admin #quiz-config-container h2,#view-admin #quiz-config-container h3,
+        #view-admin #quiz-config-container p { color:#30445b!important; }
+        .role-admin { background:#ffe8e8; color:#ae4d55; border-color:#f8d2d4; }
+        .role-teacher { background:#f0eaff; color:#755ca5; border-color:#e2d8fa; }
+        .role-leader { background:#fff0d7; color:#a97425; border-color:#f7e1ba; }
+        @media(max-width:640px) {
+            body { padding-bottom:112px; }
+            header { padding:12px 14px!important; gap:8px; }
+            header h1 { font-size:15px!important; }
+            main.container { padding:16px 14px 28px!important; }
+            .glass-card { border-radius:23px!important; }
+            #view-login .glass-card,#view-register .glass-card { padding:24px 20px!important; }
+            .v3-welcome { padding:23px 20px; border-radius:25px; }
+            .v3-quick-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+            .v3-quick-card { padding:15px 13px; min-height:140px; border-radius:20px; }
+            .v3-quick-card strong { font-size:14px; }
+            .nav-bar { width:calc(100% - 16px); bottom:7px; border-radius:22px; }
+            .nav-item { min-width:60px; padding:8px 4px; }
+            .modal-content { padding:21px; border-radius:24px; }
+            #view-quiz .question-card { padding:18px!important; }
+        }
+        @media(prefers-reduced-motion:reduce) {
+            html { scroll-behavior:auto; }
+            .fade-in { animation:none!important; }
+            .btn-primary,.v3-quick-card,.nav-item { transition:none!important; }
+        }
+
+    
+        /* 一頁一題測驗介面：僅前端切換，保留原有後端交卷流程 */
+        .quiz-pager-shell{max-width:800px;margin:auto;padding:clamp(14px,3vw,26px);border:1px solid #e3ecea;border-radius:30px;background:#fff;box-shadow:0 14px 36px rgba(65,93,98,.07)}
+        .quiz-pager-top,.quiz-progress-tools,.quiz-page-meta,.quiz-page-actions{display:flex;justify-content:space-between;align-items:center;gap:12px}
+        .quiz-pager-top strong{display:block;font-size:19px;color:#2e7469}.quiz-pager-top small{display:block;color:#78908c;font-size:12px;margin-top:4px}
+        #quiz-page-count{background:#e4f6ee;color:#237d6d;border-radius:99px;padding:7px 12px;font-size:12px;font-weight:800;white-space:nowrap}
+        .quiz-progress-track{height:9px;background:#edf2f1;border-radius:99px;overflow:hidden;margin:20px 0 10px}
+        #quiz-progress-bar{height:100%;width:0;background:#65bfa7;border-radius:99px;transition:width .2s}
+        .quiz-progress-tools{font-size:12px;color:#6c817f}.quiz-progress-tools button{border:1px solid #e0e8e5;border-radius:13px;padding:8px 12px;color:#267d6c;font-weight:700}
+        .quiz-overview{display:grid;grid-template-columns:repeat(auto-fill,minmax(45px,1fr));gap:9px;margin:16px 0}
+        .quiz-overview button{min-height:44px;border:1px solid #e1e8e7;border-radius:13px;background:#f8faf9;font-weight:800;color:#6d8080}
+        .quiz-overview button.answered{background:#dff6ea;color:#1e826e;border-color:#b5e5d4}
+        .quiz-overview button.current{outline:2px solid #4aaa93;outline-offset:1px}
+        .quiz-page-card{background:#fbfcff;border:1px solid #edf0f4;border-radius:24px;padding:clamp(20px,4vw,32px);margin:20px 0}
+        .quiz-page-card.hidden,.quiz-review-panel.hidden,.quiz-overview.hidden,#quiz-question-panel.hidden{display:none!important}
+        .quiz-page-meta{font-size:12px;font-weight:800;color:#7b8c9d;margin-bottom:18px}
+        .quiz-page-meta span:first-child{color:#2c9c83;background:#e6f7ef;padding:6px 10px;border-radius:99px}
+        .quiz-page-card h3{font-size:clamp(18px,3vw,23px);font-weight:900;color:#34475c;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+        .quiz-page-options{display:grid;gap:11px;margin-top:22px}
+        .quiz-answer-option{display:flex;gap:14px;align-items:center;border:1px solid #e1e7ee;border-radius:18px;padding:15px 16px;background:white;cursor:pointer;font-weight:700;color:#47586b;line-height:1.5}
+        .quiz-answer-option:hover,.quiz-answer-option:has(input:checked){background:#effbf4;border-color:#90d4be}
+        .quiz-answer-option input{accent-color:#2a9a83;flex:none;width:19px;height:19px}
+        .quiz-page-actions button{min-height:51px;border-radius:17px;padding:12px 18px;flex:1;font-weight:800;border:1px solid #e1e7e9}
+        .quiz-page-actions button:disabled{opacity:.4;cursor:not-allowed}
+        .quiz-early-submit{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin:15px auto 0;color:#a65b16;background:#fff1e2;border:1px solid #f5d7b6;border-radius:17px;font-weight:800;padding:14px;min-height:48px}.quiz-early-submit:hover{background:#ffe6cc}.quiz-early-submit svg{width:19px;height:19px;flex:none;display:inline-block}
+        .quiz-review-panel{text-align:center;padding:30px 12px}.quiz-review-icon{margin:auto auto 15px;background:#e1f6ea;color:#278c76;border-radius:50%;width:64px;height:64px;display:grid;place-items:center;font-size:30px}
+        .quiz-review-panel h3{font-size:23px;font-weight:900;color:#33465c}.quiz-review-panel p{color:#687b8b;margin:12px 0}
+        .quiz-review-panel button{display:block;width:100%;padding:15px;border:1px solid #e2e8e9;border-radius:17px;margin-top:12px;font-weight:800}
+        @media(max-width:480px){.quiz-pager-shell{padding:15px;border-radius:23px}.quiz-page-card{padding:18px 15px}.quiz-page-actions button{padding:12px 8px}}
+
     </style>
 </head>
 
@@ -378,6 +694,7 @@
                         class="w-full p-4 rounded-2xl bg-slate-50 border border-slate-200 outline-none"></select>
                     <select id="reg-name" disabled
                         class="w-full p-4 rounded-2xl bg-slate-50 border border-slate-200 outline-none"></select>
+                    <input type="text" id="reg-code" placeholder="管理員提供的首次註冊驗證碼" autocomplete="off" class="w-full p-4 rounded-2xl bg-slate-50 border border-slate-200 outline-none">
                     <input type="password" id="reg-pass" placeholder="設定密碼"
                         class="w-full p-4 rounded-2xl bg-slate-50 border border-slate-200 outline-none">
                     <input type="password" id="reg-pass-confirm" placeholder="再次確認密碼"
@@ -392,6 +709,19 @@
 
         <!-- 公告模組 -->
         <section id="view-bulletin" class="hidden-view fade-in py-6">
+    <div class="v3-welcome" aria-label="系統首頁歡迎區">
+        <span class="v3-eyebrow">CHONG HUA · 17</span>
+        <h2>每一天的學習，都值得記錄。</h2>
+        <p>從簽到、測驗到作業，常用功能一鍵抵達。</p>
+    </div>
+    <h3 class="v3-quick-title">常用功能</h3>
+    <div class="v3-quick-grid" aria-label="常用功能快捷入口">
+        <button type="button" class="v3-quick-card" onclick="switchView('attendance')"><span class="v3-quick-icon" aria-hidden="true">📍</span><span><strong>每日簽到</strong><small>查看狀態與完成簽到</small></span></button>
+        <button type="button" class="v3-quick-card" onclick="switchView('quiz')"><span class="v3-quick-icon" aria-hidden="true">📝</span><span><strong>課程測驗</strong><small>進入題目與開始作答</small></span></button>
+        <button type="button" class="v3-quick-card" onclick="switchView('homework')"><span class="v3-quick-icon" aria-hidden="true">📚</span><span><strong>繳交作業</strong><small>填寫心得與上傳附件</small></span></button>
+        <button type="button" class="v3-quick-card" onclick="switchView('results')"><span class="v3-quick-icon" aria-hidden="true">📊</span><span><strong>學習成績</strong><small>查詢測驗與歷史紀錄</small></span></button>
+    </div>
+
             <div class="flex justify-between items-center mb-6">
                 <div>
                     <h2 class="text-2xl font-black text-slate-800">最新公告</h2>
@@ -447,7 +777,7 @@
                     </div>
                 </div>
                 <button id="saveConfig"
-                    class="w-full bg-slate-800 text-white py-3 rounded-xl font-bold text-sm shadow-lg">儲存並加密</button>
+                    class="w-full bg-slate-800 text-white py-3 rounded-xl font-bold text-sm shadow-lg">儲存設定（僅此裝置）</button>
             </div>
 
             <div class="glass-card p-6 rounded-3xl border border-white mb-6 text-center">
@@ -735,6 +1065,47 @@
                 <h2 class="text-2xl font-black text-slate-800">管理儀表板</h2>
             </div>
 
+
+            <div class="v3-admin-jump" aria-label="管理區塊快速導覽">
+                <button type="button" onclick="document.getElementById('bonus-stats-container').scrollIntoView({behavior:'smooth',block:'start'})"><span class="v3-jump-icon" aria-hidden="true">📈</span><span><strong>加分統計</strong><small>查看圖表與歷次資料</small></span></button>
+                <button type="button" onclick="document.getElementById('attendance-report-list').scrollIntoView({behavior:'smooth',block:'start'})"><span class="v3-jump-icon" aria-hidden="true">📋</span><span><strong>出席報表</strong><small>查看點名與同步狀況</small></span></button>
+                <button type="button" onclick="document.getElementById('admin-homework-report-container').scrollIntoView({behavior:'smooth',block:'start'})"><span class="v3-jump-icon" aria-hidden="true">📚</span><span><strong>作業管理</strong><small>查詢主題與繳交紀錄</small></span></button>
+            </div>
+
+
+            <!-- V3.2 僅管理員使用：帳號管理 -->
+            <div id="v3-users-panel" class="hidden mb-8 bg-white rounded-3xl border border-slate-200 shadow-sm p-5 md:p-7">
+                <button type="button" id="v3-users-toggle" onclick="v3ToggleUsersPanel()" aria-expanded="false" aria-controls="v3-users-content" class="w-full flex items-center justify-between text-left gap-3"><span><strong class="text-xl text-slate-800">👥 使用者管理</strong><small class="block text-slate-500 mt-1">點選展開，搜尋、新增及同步使用者</small></span><span id="v3-users-chevron" class="text-emerald-700 font-bold">展開 ▼</span></button>
+                <div id="v3-users-content" class="hidden mt-5">
+                <div class="flex flex-wrap justify-between items-center gap-3 mb-4">
+                    <div><h3 class="text-xl font-black text-slate-800">👥 使用者管理</h3><p class="text-sm text-slate-500 mt-1">帳號儲存於 GS，不顯示密碼。僅系統管理員可操作。</p></div>
+                    <div class="flex gap-2"><button onclick="v3LoadUsers()" class="px-4 py-2 bg-slate-100 rounded-xl font-bold text-sm">重新整理</button><button onclick="v3OpenUserForm()" class="px-4 py-2 bg-emerald-600 text-white rounded-xl font-bold text-sm">＋ 新增帳號</button></div>
+                </div>
+                <div class="mb-4 p-4 rounded-2xl bg-emerald-50 border border-emerald-100">
+                    <h4 class="font-black text-emerald-900">📥 USERS A／B 欄批次同步</h4>
+                    <p class="text-xs text-emerald-900 mt-1">在試算表 USERS（或 Users）工作表，A 欄填組別、B 欄填姓名。僅新增 GS 沒有的帳號，絕不覆蓋既有密碼、權限或註冊日期。</p>
+                    <div class="flex flex-wrap gap-2 mt-3">
+                        <button type="button" onclick="v3PreviewABImport()" class="px-4 py-2 bg-white border border-emerald-300 text-emerald-800 rounded-xl font-bold text-sm">檢查新增名單</button>
+                        <button type="button" id="v3-import-confirm" onclick="v3ConfirmABImport()" disabled class="px-4 py-2 bg-emerald-700 text-white rounded-xl font-bold text-sm disabled:opacity-40">確認同步至 GS</button>
+                    </div>
+                    <p id="v3-import-preview" class="text-sm mt-3 text-slate-700 whitespace-pre-wrap" aria-live="polite">請先點選「檢查新增名單」。</p>
+                </div>
+                <input id="v3-user-search" type="search" oninput="v3RenderUsers()" placeholder="搜尋組別、姓名或權限" class="w-full p-3 border border-slate-200 rounded-xl bg-slate-50 mb-3">
+                <p id="v3-user-status" class="text-xs text-slate-500 mb-3" aria-live="polite"></p>
+                <div class="overflow-x-auto"><table class="w-full text-sm text-left"><thead><tr class="text-slate-500 border-b"><th class="p-3">組別</th><th class="p-3">姓名</th><th class="p-3">權限</th><th class="p-3">註冊狀態</th><th class="p-3">操作</th></tr></thead><tbody id="v3-user-rows"></tbody></table></div>
+                <div id="v3-user-editor" class="hidden mt-5 p-5 rounded-2xl border bg-slate-50">
+                    <h4 id="v3-user-form-title" class="font-black mb-3">新增帳號</h4>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <label class="text-sm font-bold">組別<input id="v3-edit-group" maxlength="80" class="block w-full mt-1 p-3 border rounded-xl"></label>
+                        <label class="text-sm font-bold">姓名<input id="v3-edit-name" maxlength="80" class="block w-full mt-1 p-3 border rounded-xl"></label>
+                        <label class="text-sm font-bold">身分權限<select id="v3-edit-role" class="block w-full mt-1 p-3 border rounded-xl"><option value="學員">學員</option><option value="LEADER">組長</option><option value="TEACHER">老師</option><option value="發布員">發布員</option><option value="ADMIN">管理員</option></select></label>
+                        <label id="v3-new-password-label" class="text-sm font-bold">初始密碼（選填，空白則由使用者註冊）<input id="v3-edit-password" type="password" autocomplete="new-password" minlength="8" class="block w-full mt-1 p-3 border rounded-xl"></label>
+                    </div>
+                    <p class="text-xs text-slate-500 mt-2">修改姓名或組別後，舊的登入識別將失效；既有歷史紀錄不會自動改名。</p>
+                    <div class="flex gap-2 mt-4"><button onclick="v3SaveUserForm()" class="px-5 py-2 bg-emerald-600 text-white rounded-xl font-bold">儲存</button><button onclick="document.getElementById('v3-user-editor').classList.add('hidden')" class="px-5 py-2 border rounded-xl">取消</button></div>
+                </div>
+                </div>
+            </div>
             <div id="admin-group-filter-container"
                 class="hidden mb-6 bg-white p-5 rounded-3xl border shadow-sm flex items-center gap-4">
                 <span class="text-xs font-black text-slate-400 uppercase whitespace-nowrap">篩選組別</span>
@@ -1091,6 +1462,26 @@
     <script>
         // --- 設定與環境變數 ---
         const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzfMs_aayDbZLM3ZpGHofVkb17WuHXf8easyIdBx1JHd7zioTIlNF0mNuT6OpxzKdBk6g/exec';
+
+        // V2: central GAS request adapter. All existing fetch calls remain compatible.
+        const v2NativeFetch = window.fetch.bind(window);
+        window.fetch = function(input, init) {
+            const url = typeof input === 'string' ? input : input.url;
+            if (typeof url !== 'string' || !url.startsWith(APPS_SCRIPT_URL)) return v2NativeFetch(input,init);
+            const token = currentUser && currentUser.token;
+            const options = Object.assign({}, init || {});
+            if ((options.method || 'GET').toUpperCase() === 'POST') {
+                let body;
+                try { body = JSON.parse(options.body || '{}'); } catch (_) { body = {}; }
+                if (token) body.token = token;
+                options.body = JSON.stringify(body);
+                return v2NativeFetch(url,options);
+            }
+            const requestUrl = new URL(url);
+            if (token) requestUrl.searchParams.set('token',token);
+            return v2NativeFetch(requestUrl.toString(),options);
+        };
+
         const SPREADSHEET_ID = '1jKcMtTuI9icxriEf9SzTF25c5ryPFnhQGjM6XhLQk0E';
         const TEAMS_GID = '1026036029';
         const GROUP_ORDER = ['第一組', '第二組', '第三組', '第四組', '第五組', '第六組', '第七組', '第八組', '第九組', '第十組', '孟加拉', '德國', '印尼', '馬來西亞', '神州', '主領班', '特助'];
@@ -1098,7 +1489,7 @@
         const MAX_FILE_SIZE = 20 * 1024 * 1024;
 
         let currentUser = null, teamsData = {}, historyData = [], cachedAnnouncements = [], cachedSignedUsers = [], proxyTarget = null, bonusTarget = null;
-        let currentQuizOpenStatus = false, quizData = [], activeRowForUpload = null;
+        let currentQuizOpenStatus = false, quizData = [], activeRowForUpload = null, activeQuizRoundId = null;
         let checkinZones = [], cachedHomeworkConfig = [], cachedHomeworkSubmissions = [], hwHistoryData = [];
         let uploadedUrls = [];
 
@@ -1286,6 +1677,7 @@
         }
 
         function switchView(viewName) {
+            if(quizSubmitting && viewName!=='quiz' && quizLocked){toast('考卷提交中，請稍候',true);return;}
             document.querySelectorAll('section').forEach(v => v.classList.add('hidden-view'));
             const target = document.getElementById(`view-${viewName}`);
             if (target) target.classList.remove('hidden-view');
@@ -1314,7 +1706,7 @@
             }
             if (viewName === 'quiz' && currentUser) loadQuizConfigs();
             if (viewName === 'results' && currentUser) loadHistoryData();
-            if (viewName === 'admin' && currentUser) loadAdminDashboard(true);
+            if (viewName === 'admin' && currentUser) { loadAdminDashboard(true); v3InitUsersPanel(); }
             if (viewName === 'questions' && currentUser) loadQuestionsView();
             if (viewName === 'img-transfer') setupImgTransfer();
             if (viewName === 'homework') {
@@ -1398,11 +1790,11 @@
             const p = document.getElementById('reg-pass').value;
             const c = document.getElementById('reg-pass-confirm').value;
             if (p !== c) return toast('密碼確認不一致', true);
-            if (!p || p.length < 4) return toast('密碼過短', true);
+            if (!p || p.length < 8) return toast('密碼至少需要 8 個字元', true);
             const btn = document.getElementById('reg-btn');
             btn.disabled = true;
             try {
-                const res = await fetch(APPS_SCRIPT_URL, { method: 'POST', body: JSON.stringify({ action: 'register', group: g, name: n, password: p }) });
+                const res = await fetch(APPS_SCRIPT_URL, { method: 'POST', body: JSON.stringify({ action: 'register', group: g, name: n, password: p, registrationCode: document.getElementById('reg-code').value }) });
                 const result = await res.json();
                 if (result.success) { 
                     toast('註冊成功，請登入'); 
@@ -1820,6 +2212,7 @@
                         '#f87171', // 第五組 - 紅
                         '#67e8f9', // 第六組 - 淺藍
                         '#a78bfa', // 第七組 - 紫
+                        '#964B00', // 第八組 - 棕
                         '#fb923c'  // 馬來西亞 - 橘
                     ];
 
@@ -1854,7 +2247,7 @@
                             plugins: {
                                 title: {
                                     display: true,
-                                    text: '崇華班第16期小組積分表',
+                                    text: '崇華班第17期小組積分表',
                                     font: { size: 16, weight: '900' },
                                     color: '#0f172a',
                                     padding: { top: 0, bottom: 20 }
@@ -2582,14 +2975,14 @@
             try {
                 const res = await fetch(`${APPS_SCRIPT_URL}?action=getHistory&name=${encodeURIComponent(currentUser.name)}&group=${encodeURIComponent(currentUser.group)}`);
                 const r = await res.json();
-                if (r.success && r.data.length) {
+                if (r.success && Array.isArray(r.data) && r.data.length) {
                     historyData = r.data;
                     quizList.innerHTML = r.data.map((h, i) => `
                         <div class="bg-white p-5 rounded-2xl border border-emerald-100 flex justify-between shadow-sm cursor-pointer hover:border-emerald-300 transition-all" onclick="showExamDetail(${i})">
-                            <div><div class="text-[10px] text-slate-400 mb-1 font-black tracking-widest uppercase">${h.timestamp}</div><div class="font-black text-slate-700 text-sm">${h.quizType}</div></div>
+                            <div><div class="text-[10px] text-slate-400 mb-1 font-black tracking-widest uppercase">${h.timestamp}</div><div class="font-black text-slate-700 text-sm">${h.quizType}</div>${h.status && h.status !== "已完成" ? `<div class="text-[10px] text-amber-600 mt-1">已收件・正式成績待補寫</div>` : ""}</div>
                             <div class="text-3xl font-black ${h.score >= 80 ? 'text-emerald-500' : 'text-amber-500'}">${h.score}</div>
                         </div>`).join('');
-                } else quizList.innerHTML = '<div class="text-center py-10 text-slate-300 font-bold italic">尚無測驗成績</div>';
+                } else quizList.innerHTML = '<div class="text-center py-10 text-slate-300 font-bold italic">'+(r.success?'尚無測驗成績':'成績查詢失敗：'+String(r.error||'請稍後重試'))+'</div>';
             } catch (e) { quizList.innerHTML = '<div class="text-center py-10 text-rose-300 font-bold italic">載入失敗</div>'; }
 
             hwList.innerHTML = '<div class="text-center py-10"><div class="animate-spin rounded-full h-6 w-6 border-2 border-indigo-500 border-t-transparent mx-auto"></div></div>';
@@ -2690,12 +3083,12 @@
 
         function setupImgTransfer() {
             const tI = document.getElementById('inputToken'), rI = document.getElementById('inputRepo');
-            tI.value = localStorage.getItem('gh_token') || '';
+            tI.value = sessionStorage.getItem('gh_token') || '';
             rI.value = localStorage.getItem('gh_repo') || '';
             loadBatchHistory();
             document.getElementById('configToggle').onclick = () => document.getElementById('configPanel').classList.toggle('hidden');
             document.getElementById('saveConfig').onclick = () => {
-                localStorage.setItem('gh_token', tI.value.trim());
+                sessionStorage.setItem('gh_token', tI.value.trim());
                 localStorage.setItem('gh_repo', rI.value.trim());
                 toast("設定已儲存"); document.getElementById('configPanel').classList.add('hidden');
             };
@@ -2703,7 +3096,7 @@
             dz.onclick = () => fi.click();
             fi.onchange = (e) => { if (e.target.files.length > 0) document.getElementById('batch-selected-count').innerText = `已選 ${e.target.files.length} 個檔案`; };
             ub.onclick = async () => {
-                const t = localStorage.getItem('gh_token'), r = localStorage.getItem('gh_repo'), files = fi.files;
+                const t = sessionStorage.getItem('gh_token'), r = localStorage.getItem('gh_repo'), files = fi.files;
                 if (!t || !r || files.length === 0) return toast("資訊不全", true);
                 ub.disabled = true; document.getElementById('batch-result-container').classList.remove('hidden');
                 document.getElementById('batch-result-list').innerHTML = '';
@@ -2821,72 +3214,288 @@
         }
 
         async function startQuizFlow() {
+            if(quizSubmitting)return toast('考卷提交中，請稍候',true);
             if (!currentQuizOpenStatus) return toast('非開放時段', true);
             const type = document.getElementById('quiz-type-select')?.value; if (!type) return toast('請選科目', true);
+            try {
+                const statusRes = await fetch(`${APPS_SCRIPT_URL}?action=getQuizStatus`);
+                const status = await statusRes.json();
+                if (!status.success) throw new Error(status.error || '無法確認測驗梯次');
+                if (!status.open) throw new Error('測驗目前未開放');
+                activeQuizRoundId = status.roundId;
+                if(await quizRecoverPending(status.roundId))return;
+
+            } catch (err) { toast('無法開始測驗：' + (err.message || String(err)), true); return; }
             document.getElementById('quiz-init').classList.add('hidden'); document.getElementById('quiz-main').classList.remove('hidden');
-            try { const [q1, q2] = await Promise.all([fetchSingleSheet(QUIZ_GIDS['隨堂']), fetchSingleSheet(QUIZ_GIDS[type])]); quizData = [...q1, ...q2]; renderQuiz(); } catch (e) { toast('讀取失敗', true); }
+            try {
+                const res = await fetch(`${APPS_SCRIPT_URL}?action=getQuizQuestions&quizType=${encodeURIComponent(type)}`);
+                if (!res.ok) throw new Error('題庫連線失敗（HTTP ' + res.status + '）');
+                const result = await res.json();
+                if (!result.success || !Array.isArray(result.data) || !result.data.length)
+                    throw new Error(result.error || '題庫沒有可用題目');
+                quizData = result.data;
+                quizLocked=false;
+                renderQuiz();
+            } catch (e) {
+                console.error('考卷載入失敗：', e);
+                toast('讀取考卷失敗：' + (e.message || String(e)), true);
+                document.getElementById('quiz-init').classList.remove('hidden');
+                document.getElementById('quiz-main').classList.add('hidden');
+            }
+        }
+        let quizCurrentIndex=0, quizLocked=false, quizSubmitting=false;
+        function quizResetAfterReceipt() {
+            quizData=[]; quizCurrentIndex=0; quizLocked=false;
+            const content=document.getElementById('quiz-content'); if(content)content.innerHTML='';
+            document.getElementById('quiz-main')?.classList.add('hidden');
+            document.getElementById('quiz-init')?.classList.remove('hidden');
+        }
+        function quizLockAnswers() {
+            quizLocked=true;
+            document.getElementById('quiz-overview')?.classList.add('hidden');
+            document.getElementById('quiz-question-panel')?.classList.add('hidden');
+            document.getElementById('quiz-review-panel')?.classList.remove('hidden');
+            document.querySelectorAll('#quiz-content input,#quiz-content textarea,#quiz-content button:not(#quiz-final-btn)').forEach(el=>el.disabled=true);
+        }
+        function quizDraftKey() {
+            return 'quiz_draft_'+[activeQuizRoundId,currentUser.group,currentUser.name,
+                document.getElementById('quiz-type-select')?.value||''].map(encodeURIComponent).join('_');
+        }
+        function quizAnswerValue(i) {
+            const q=quizData[i],type=String(q.type||'single').toLowerCase();
+            const fill=q.isBonus||['fill','text','填充','填空','默寫','默寫題'].includes(type);
+            const single=['single','radio','單選','單選題'].includes(type);
+            if(fill)return document.getElementById('q'+(i+1)+'-input')?.value.trim()||'未作答';
+            if(single)return document.querySelector('input[name="q'+(i+1)+'"]:checked')?.value||'未作答';
+            return Array.from(document.querySelectorAll('input[name="q'+(i+1)+'"]:checked')).map(el=>el.value).sort().join(', ')||'未作答';
+        }
+        function quizSaveDraft() {
+            if(quizLocked)return;
+            if(!quizData.length||!currentUser||!activeQuizRoundId)return;
+            try {
+                const answers=quizData.map((q,i)=>quizAnswerValue(i));
+                const selections=quizData.map((q,i)=>Array.from(document.querySelectorAll('input[name="q'+(i+1)+'"]:checked')).map(el=>el.value));
+                localStorage.setItem(quizDraftKey(),JSON.stringify({answers,selections,questions:quizData.map(q=>String(q.question||''))}));
+            }catch(err){console.warn('考卷暫存失敗',err);}
+            quizUpdateProgress();
+        }
+        function quizRestoreDraft() {
+            try {
+                const draft=JSON.parse(localStorage.getItem(quizDraftKey())||'null');
+                if(!draft||!Array.isArray(draft.answers)||!Array.isArray(draft.questions))return;
+                if(draft.questions.length!==quizData.length||draft.questions.some((q,i)=>q!==String(quizData[i].question||'')))return;
+                draft.answers.forEach((answer,i)=>{
+                    if(!answer||answer==='未作答')return;
+                    const field=document.getElementById('q'+(i+1)+'-input');
+                    if(field){field.value=answer;return;}
+                    const chosen=Array.isArray(draft.selections?.[i])?draft.selections[i]:String(answer).split(', ').map(v=>v.trim());
+                    document.querySelectorAll('input[name="q'+(i+1)+'"]').forEach(input=>{
+                        input.checked=chosen.includes(input.value);
+                    });
+                });
+            }catch(err){console.warn('考卷暫存讀取失敗',err);}
+        }
+        function quizUpdateProgress() {
+            if(!quizData.length)return;
+            const done=quizData.filter((_,i)=>quizAnswerValue(i)!=='未作答').length;
+            const count=document.getElementById('quiz-progress-count');
+            if(count)count.textContent='已作答 '+done+' / '+quizData.length+' 題';
+            const bar=document.getElementById('quiz-progress-bar');
+            if(bar)bar.style.width=(100*done/quizData.length)+'%';
+            document.querySelectorAll('[data-quiz-jump]').forEach(button=>{
+                const i=Number(button.dataset.quizJump);
+                button.classList.toggle('answered',quizAnswerValue(i)!=='未作答');
+                button.classList.toggle('current',i===quizCurrentIndex);
+                button.setAttribute('aria-current',i===quizCurrentIndex?'step':'false');
+            });
+        }
+        function quizGoTo(index) {
+            if(quizLocked)return;
+            if(index<0||index>=quizData.length)return;
+            quizCurrentIndex=index;
+            document.querySelectorAll('[data-quiz-question]').forEach((el,i)=>el.classList.toggle('hidden',i!==index));
+            const num=document.getElementById('quiz-page-count');
+            if(num)num.textContent='第 '+(index+1)+' / '+quizData.length+' 題';
+            const prev=document.getElementById('quiz-prev-btn');
+            if(prev)prev.disabled=index===0;
+            const next=document.getElementById('quiz-next-btn');
+            if(next)next.textContent=index===quizData.length-1?'檢查並交卷':'下一題 →';
+            document.getElementById('quiz-review-panel')?.classList.add('hidden');
+            document.getElementById('quiz-question-panel')?.classList.remove('hidden');
+            quizUpdateProgress();
+            document.getElementById('quiz-content')?.scrollIntoView({behavior:'smooth',block:'start'});
+        }
+        function quizToggleOverview() {
+            if(quizLocked)return;
+            document.getElementById('quiz-overview')?.classList.toggle('hidden');
+        }
+        function quizReview() {
+            if(quizLocked)return;
+            quizSaveDraft();
+            const done=quizData.filter((_,i)=>quizAnswerValue(i)!=='未作答').length;
+            const summary=document.getElementById('quiz-review-summary');
+            if(summary)summary.textContent='已作答 '+done+' 題，未作答 '+(quizData.length-done)+' 題';
+            document.getElementById('quiz-question-panel')?.classList.add('hidden');
+            document.getElementById('quiz-review-panel')?.classList.remove('hidden');
+            document.getElementById('quiz-review-panel')?.scrollIntoView({behavior:'smooth',block:'center'});
+        }
+        function quizEscape(value) {
+            return String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
         }
         function renderQuiz() {
-            const content = document.getElementById('quiz-content'); if (!content) return;
-            let h = `<div class="bg-emerald-50 p-4 rounded-2xl mb-6 text-emerald-800 text-xs font-black text-center border">正式測驗中</div>`;
-
-            if (!quizData || quizData.length === 0) {
-                h += `<div class="p-20 text-center text-slate-400 font-bold italic bg-white rounded-3xl border">目前無題目資料，請聯繫管理員確認或稍後再試。</div>`;
-            } else {
-                quizData.forEach((q, i) => {
-                    const qId = `q${i + 1}`;
-                    const photo = (q.photo || "").toString();
-                    let imgHtml = (photo && (photo.includes('http') || (photo.length > 20 && !photo.includes(' ')))) ? `<img src="${convertToDirectLink(photo)}" class="quiz-image" onerror="this.style.display='none'">` : "";
-
-                    // Normalizing type
-                    const qType = (q.type || 'single').toString().toLowerCase();
-                    const isFill = q.isBonus === true || qType === 'fill' || qType === 'text' || qType === '填充' || qType === '填空';
-                    const isSingle = qType === 'single' || qType === 'radio' || qType === '單選' || qType === '單選題';
-
-                    let opts = "";
-                    if (isFill) {
-                        opts = `<input type="text" class="w-full p-4 bg-slate-50 border rounded-2xl" id="${qId}-input" placeholder="在此輸入回答...">`;
-                    } else {
-                        // Shuffling options
-                        const optionsList = Array.isArray(q.options) ? q.options : [];
-                        let shuffledOptions = [...optionsList].sort(() => Math.random() - 0.5);
-                        opts = shuffledOptions.map(o => `
-                            <label class="border p-4 rounded-2xl flex items-center mb-2 cursor-pointer hover:bg-slate-50 transition-colors">
-                                <input type="${isSingle ? 'radio' : 'checkbox'}" name="${qId}" value="${o}" class="mr-4 w-6 h-6">
-                                <span class="font-bold text-slate-700">${o}</span>
-                            </label>
-                        `).join('');
-                    }
-
-                    h += `
-                    <div class="${q.isBonus ? 'bonus-card' : 'question-card'} p-6 rounded-3xl shadow-sm mb-6 bg-white border">
-                        <div class="text-[10px] font-black text-slate-400 mb-2 uppercase tracking-widest">Q${i + 1}</div>
-                        <h3 class="font-black text-lg mb-2 text-slate-800">${q.question}</h3>
-                        ${imgHtml}
-                        <div class="mt-4">${opts}</div>
-                    </div>`;
-                });
+            const content=document.getElementById('quiz-content');
+            if(!content)return;
+            if(!quizData||!quizData.length) {
+                content.innerHTML='<div class="p-10 text-center bg-white rounded-3xl">目前無題目資料，請聯繫管理員。</div>';
+                return;
             }
-            h += `<button onclick="handleQuizSubmit()" id="quiz-final-btn" class="w-full py-5 btn-primary rounded-3xl font-black text-xl shadow-2xl mt-10">提交考卷</button>`;
-            content.innerHTML = h; window.scrollTo(0, 0);
+            quizCurrentIndex=0;
+            let h=`<div class="quiz-pager-shell">
+                <div class="quiz-pager-top"><div><strong>✏️ 隨堂測驗</strong><small>一次載入全部題目，切換不需重新連線</small></div><span id="quiz-page-count">第 1 / ${quizData.length} 題</span></div>
+                <div class="quiz-progress-track"><div id="quiz-progress-bar"></div></div>
+                <div class="quiz-progress-tools"><span id="quiz-progress-count">已作答 0 / ${quizData.length} 題</span><button type="button" onclick="quizToggleOverview()">▦ 題目導覽</button></div>
+                <div id="quiz-overview" class="quiz-overview hidden">${quizData.map((_,i)=>`<button type="button" data-quiz-jump="${i}" onclick="quizGoTo(${i})">${i+1}</button>`).join('')}</div>
+                <div id="quiz-question-panel">`;
+            quizData.forEach((q,i)=>{
+                const qId='q'+(i+1);
+                const photo=String(q.photo||'');
+                const imgHtml=photo&&(photo.includes('http')||(photo.length>20&&!photo.includes(' ')))?
+                    `<img src="${quizEscape(convertToDirectLink(photo))}" class="quiz-image" alt="題目圖片" onerror="this.style.display='none'">`:'';
+                const type=String(q.type||'single').toLowerCase();
+                const fill=q.isBonus===true||['fill','text','填充','填空','默寫','默寫題'].includes(type);
+                const single=['single','radio','單選','單選題'].includes(type);
+                const isWriting=['默寫','默寫題'].includes(type);
+                let opts='';
+                if(fill) {
+                    opts=isWriting?
+                        `<textarea id="${qId}-input" rows="5" class="w-full p-4 bg-slate-50 border rounded-2xl" placeholder="請在這裡默寫內容"></textarea>`:
+                        `<input type="text" id="${qId}-input" class="w-full p-4 bg-slate-50 border rounded-2xl" placeholder="請輸入答案">`;
+                }else {
+                    const options=Array.isArray(q.options)?[...q.options]:[];
+                    for(let j=options.length-1;j>0;j--){const k=Math.floor(Math.random()*(j+1));[options[j],options[k]]=[options[k],options[j]];}
+                    opts=options.map((o,j)=>`<label class="quiz-answer-option">
+                        <input type="${single?'radio':'checkbox'}" name="${qId}" value="${quizEscape(o)}">
+                        <span>${String.fromCharCode(65+j)}. ${quizEscape(o)}</span>
+                    </label>`).join('');
+                }
+                h+=`<article data-quiz-question class="quiz-page-card ${i?'hidden':''}">
+                    <div class="quiz-page-meta"><span>${q.isBonus?'填充題':fill?(isWriting?'默寫題':'填充題'):(single?'單選題':'複選題')}</span><span>第 ${i+1} 題</span></div>
+                    <h3>${quizEscape(q.question)}</h3>${imgHtml}<div class="quiz-page-options">${opts}</div>
+                </article>`;
+            });
+            h+=`<div class="quiz-page-actions"><button type="button" id="quiz-prev-btn" onclick="quizGoTo(quizCurrentIndex-1)" disabled>← 上一題</button>
+                <button type="button" id="quiz-next-btn" class="btn-primary" onclick="quizCurrentIndex===quizData.length-1?quizReview():quizGoTo(quizCurrentIndex+1)">下一題 →</button></div>
+                <button type="button" class="quiz-early-submit" onclick="quizReview()"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="3" width="8" height="4" rx="1"/><path d="M16 5h3a2 2 0 0 1 2 2v13a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h3M9 14l2 2 4-4"/></svg><span>提前交卷</span></button></div>
+                <div id="quiz-review-panel" class="quiz-review-panel hidden">
+                    <div class="quiz-review-icon">✓</div><h3>交卷前確認</h3>
+                    <p id="quiz-review-summary"></p><p>請確認所有答案，交卷後將保留本次成績；開放期間可重新測驗。</p>
+                    <button type="button" onclick="quizGoTo(quizCurrentIndex)">返回檢查答案</button>
+                    <button type="button" onclick="handleQuizSubmit()" id="quiz-final-btn" class="btn-primary">確認提交考卷</button>
+                </div></div>`;
+            content.innerHTML=h;
+            content.addEventListener('input',quizSaveDraft);
+            content.addEventListener('change',quizSaveDraft);
+            quizRestoreDraft();
+            quizUpdateProgress();
+            window.scrollTo(0,0);
+        }
+        function quizPendingKey(roundId) {
+            return 'quiz_pending_'+[roundId,currentUser.group,currentUser.name].map(encodeURIComponent).join('_');
+        }
+        async function quizCheckReceipt(payload) {
+            const controller=new AbortController();
+            const timer=setTimeout(()=>controller.abort(),12000);
+            try {
+            const url=APPS_SCRIPT_URL+'?action=getQuizReceipt&submissionId='+encodeURIComponent(payload.submissionId);
+            const response=await fetch(url,{signal:controller.signal});
+            if(!response.ok)throw Error('無法查詢收件狀態');
+            const data=await response.json();
+            if(!data.success)throw Error(data.error||'無法查詢收件狀態');
+            return data;
+            } finally {clearTimeout(timer);}
+        }
+        async function quizRecoverPending(roundId) {
+            const key=quizPendingKey(roundId);
+            const saved=localStorage.getItem(key);
+            if(!saved)return false;
+            const payload=JSON.parse(saved);
+            let result=await quizCheckReceipt(payload);
+            if(!result.received) {
+                const controller=new AbortController();
+                const timer=setTimeout(()=>controller.abort(),45000);
+                try {
+                    const res=await fetch(APPS_SCRIPT_URL,{method:'POST',body:JSON.stringify(payload),signal:controller.signal});
+                    if(!res.ok)throw Error('待送考卷尚未成功傳送');
+                    result=await res.json();
+                } finally {clearTimeout(timer);}
+                if(!result.success||!result.received)throw Error(result.error||'待送考卷尚未成功傳送');
+            }
+            localStorage.removeItem(key);
+            try { localStorage.removeItem('quiz_draft_'+[roundId,currentUser.group,currentUser.name,payload.quizType].map(encodeURIComponent).join('_')); } catch(err) { console.warn(err); }
+            quizResetAfterReceipt();
+            toast('已恢復先前交卷，成績 '+result.score+' 分'+(result.status==='已完成'?'':'（正式成績待補寫）'));
+            switchView('results');
+            return true;
         }
         async function handleQuizSubmit() {
-            const btn = document.getElementById('quiz-final-btn'); btn.disabled = true;
-            const answers = quizData.map((q, i) => {
-                let val = '未作答';
-                const qType = (q.type || 'single').toLowerCase();
-                const isFill = q.isBonus || qType === 'fill' || qType === 'text' || qType === '填充' || qType === '填空';
-                const isSingle = qType === 'single' || qType === 'radio' || qType === '單選' || qType === '單選題';
-
-                if (isFill) val = document.getElementById(`q${i + 1}-input`)?.value.trim() || '未作答';
-                else if (isSingle) val = document.querySelector(`input[name="q${i + 1}"]:checked`)?.value || '未作答';
-                else val = Array.from(document.querySelectorAll(`input[name="q${i + 1}"]:checked`)).map(i => i.value).sort().join(', ');
-                return { userAnswer: val, isBonus: q.isBonus, photo: q.photo, question: q.question };
-            });
+            const btn = document.getElementById('quiz-final-btn');
+            if (!btn || btn.disabled || quizSubmitting) return;
+            quizSubmitting=true;
+            quizLockAnswers();
+            btn.disabled = true;
+            btn.textContent = '正在提交考卷，請稍候…';
+            let timeoutId;
             try {
-                const res = await fetch(APPS_SCRIPT_URL, { method: 'POST', body: JSON.stringify({ action: 'submitQuiz', group: currentUser.group, name: currentUser.name, quizType: document.getElementById('quiz-type-select').value, userAnswersJson: JSON.stringify(answers), quizDataJson: JSON.stringify(quizData) }) });
-                if ((await res.json()).status === 'success') { toast('提交完成'); switchView('results'); }
-            } catch (e) { btn.disabled = false; }
+                if (!currentUser || !currentUser.group || !currentUser.name) throw new Error('登入資料已失效，請重新登入');
+                if (!Array.isArray(quizData) || !quizData.length) throw new Error('考卷沒有題目，請重新載入');
+                const quizType = document.getElementById('quiz-type-select')?.value;
+                if (!quizType) throw new Error('請先選擇測驗科目');
+                const answers = quizData.map((q,i)=>({
+                    userAnswer:quizAnswerValue(i),isBonus:q.isBonus,photo:q.photo,question:q.question
+                }));
+                const key=quizPendingKey(activeQuizRoundId);
+                let payload;
+                const saved=localStorage.getItem(key);
+                if(saved) payload=JSON.parse(saved);
+                else {
+                    payload={action:'receiveQuiz',submissionId:crypto.randomUUID(),
+                        group:currentUser.group,name:currentUser.name,quizType,
+                        roundId:activeQuizRoundId,userAnswersJson:JSON.stringify(answers),
+                        quizDataJson:JSON.stringify(quizData)};
+                    localStorage.setItem(key,JSON.stringify(payload));
+                }
+                const controller=new AbortController();
+                // Check if an earlier timed-out request already reached the server.
+                let prior={received:false};
+                try { prior=await quizCheckReceipt(payload); }
+                catch(checkError) { console.warn('收件狀態查詢失敗，將以相同提交編號重試',checkError); }
+                timeoutId=setTimeout(()=>controller.abort(),45000);
+                const res=prior.received?null:await fetch(APPS_SCRIPT_URL,{method:'POST',body:JSON.stringify(payload),signal:controller.signal});
+                if(res&&!res.ok)throw Error('伺服器連線失敗（HTTP '+res.status+'）');
+                const result=prior.received?prior:await res.json();
+                if(!result.success||!result.received)throw Error(result.error||'伺服器尚未確認收件');
+                localStorage.removeItem(key);
+                try { localStorage.removeItem(quizDraftKey()); } catch(err) { console.warn(err); }
+                quizResetAfterReceipt();
+                toast('考卷已收件，本次成績 '+result.score+' 分'+(result.status==='已完成'?'':'；正式成績待補寫'));
+                sessionStorage.setItem('quiz_last_score',String(result.score));
+                switchView('results');
+            } catch (e) {
+                console.error('考卷提交失敗：', e);
+                const message = e.name === 'AbortError'
+                    ? '等待超過45秒，結果可能已寫入，請先查詢成績紀錄，避免重複提交'
+                    : (e.message || String(e));
+                toast('考卷提交異常：' + message, true);
+            } finally {
+                if (timeoutId) clearTimeout(timeoutId);
+                quizSubmitting=false;
+                if(quizLocked && btn.isConnected){
+                    btn.disabled=false;
+                    btn.textContent='重試提交原考卷';
+                    const summary=document.getElementById('quiz-review-summary');
+                    if(summary)summary.textContent='本次答案已鎖定，請重試提交原考卷。';
+                }
+            }
         }
 
         async function fetchSingleSheet(gid) {
@@ -3017,11 +3626,15 @@
             }
         }
 
-        function initApp() {
+        async function initApp() {
             const saved = localStorage.getItem('sh_user_secure');
             if (saved && saved !== "undefined") {
                 try {
-                    currentUser = JSON.parse(saved); 
+                    currentUser = JSON.parse(saved);
+                    if (!currentUser.token) throw new Error('舊版登入資訊已失效');
+                    const vr = await (await fetch(`${APPS_SCRIPT_URL}?action=validateSession`)).json();
+                    if (!vr.success) throw new Error(vr.error || '登入失效');
+                    currentUser = {...currentUser, name:vr.name, group:vr.group, role:vr.role};
                     document.getElementById('main-nav').classList.remove('hidden');
                     const ud = document.getElementById('user-display'); 
                     ud.classList.remove('hidden'); 
@@ -3042,6 +3655,7 @@
                     }
                     switchView('bulletin');
                 } catch (e) { 
+                    localStorage.removeItem('sh_user_secure'); currentUser = null;
                     fetchTeamsData();
                     switchView('login'); 
                 }
@@ -3052,6 +3666,144 @@
         }
 
         function logout() { if (confirm("確定登出？")) { localStorage.removeItem('sh_user_secure'); location.reload(); } }
+
+
+        async function v3PreviewABImport() {
+            const label=document.getElementById('v3-import-preview');
+            const btn=document.getElementById('v3-import-confirm');
+            btn.disabled=true;v3ImportPlan=null;label.textContent='正在檢查 USERS A／B 欄…';
+            try {
+                const response=await fetch(APPS_SCRIPT_URL+'?action=adminPreviewABImport');
+                const data=await response.json();
+                if(!data.success) throw Error(data.error||'預覽失敗');
+                const issues=(data.invalid?.length||0)+(data.duplicates?.length||0);
+                const lines=[
+                    '工作表：'+data.sheet,
+                    '預計新增：'+data.newCount+' 筆',
+                    'GS 已存在（跳過）：'+data.existing+' 筆',
+                    '空白列：'+data.blank+' 筆',
+                    '資料不完整列：'+(data.invalid?.join('、')||'無'),
+                    '重複資料列：'+(data.duplicates?.join('、')||'無')
+                ];
+                if(data.pending?.length) lines.push('新增預覽（最多 30 筆）：'+data.pending.map(u=>u.group+'／'+u.name).join('、'));
+                if(issues) lines.push('請先修正有問題的列，再重新檢查。');
+                label.textContent=lines.join('\n');
+                if(!issues&&data.newCount>0) {v3ImportPlan=data;btn.disabled=false;}
+            } catch(e) {label.textContent='檢查失敗：'+e.message;toast(e.message,true);}
+        }
+        async function v3ConfirmABImport() {
+            if(!v3ImportPlan||!v3ImportPlan.newCount) return;
+            if(!confirm('確定將 '+v3ImportPlan.newCount+' 筆新名單同步至 GS？既有帳號完全不覆蓋。')) return;
+            const btn=document.getElementById('v3-import-confirm');
+            btn.disabled=true;
+            try {
+                const result=await v3AdminPost({action:'adminSyncABImport'});
+                v3ImportPlan=null;
+                document.getElementById('v3-import-preview').textContent='同步完成！新增 '+result.added+' 筆，已存在跳過 '+result.skippedExisting+' 筆。既有密碼、權限及註冊資料不變。';
+                toast('名單同步完成，新增 '+result.added+' 筆');
+                await v3LoadUsers();
+            } catch(e) {toast(e.message,true);document.getElementById('v3-import-preview').textContent='同步失敗：'+e.message+'。請重新檢查名單。';}
+        }
+
+        // V3.2 使用者管理：所有操作由 GAS 驗證管理員權限。
+        let v3UsersList=[],v3EditingUser=null,v3ImportPlan=null,v3UsersLoaded=false;
+        function v3IsAdmin() {return ['ADMIN','管理員'].includes(String(currentUser?.role||'').trim().toUpperCase());}
+        function v3InitUsersPanel() {
+            const panel=document.getElementById('v3-users-panel');
+            if(!panel) return;
+            panel.classList.toggle('hidden',!v3IsAdmin());
+            // 預設收合；進入管理儀表板不自動載入全部帳號。
+        }
+        function v3ToggleUsersPanel() {
+            if(!v3IsAdmin()) return;
+            const content=document.getElementById('v3-users-content');
+            const toggle=document.getElementById('v3-users-toggle');
+            const opening=content.classList.contains('hidden');
+            content.classList.toggle('hidden',!opening);
+            toggle.setAttribute('aria-expanded',String(opening));
+            document.getElementById('v3-users-chevron').textContent=opening?'收合 ▲':'展開 ▼';
+            if(opening && !v3UsersLoaded) v3LoadUsers();
+        }
+        function v3Escape(s) {
+            return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+        }
+        async function v3LoadUsers() {
+            if(!v3IsAdmin()) return;
+            const status=document.getElementById('v3-user-status');
+            status.textContent='正在載入使用者資料…';
+            try {
+                const response=await fetch(APPS_SCRIPT_URL+'?action=adminListUsers');
+                const result=await response.json();
+                if(!result.success) throw Error(result.error||'查詢失敗');
+                v3UsersList=result.data||[];
+                v3UsersLoaded=true;
+                v3RenderUsers();
+            } catch(err) {status.textContent='讀取失敗：'+err.message;toast(err.message,true);}
+        }
+        function v3RenderUsers() {
+            const query=document.getElementById('v3-user-search').value.trim().toLocaleLowerCase();
+            const users=v3UsersList.filter(u=>[u.group,u.name,u.role].some(v=>String(v||'').toLocaleLowerCase().includes(query)));
+            document.getElementById('v3-user-status').textContent='共 '+v3UsersList.length+' 筆，符合搜尋 '+users.length+' 筆';
+            const tbody=document.getElementById('v3-user-rows');tbody.replaceChildren();
+            users.forEach(u=>{
+                const tr=document.createElement('tr');tr.className='border-b border-slate-100';
+                [u.group,u.name,u.role,u.registered?'已註冊':'尚未註冊'].forEach(v=>{
+                    const td=document.createElement('td');td.className='p-3 whitespace-nowrap';td.textContent=v;tr.appendChild(td);
+                });
+                const td=document.createElement('td');td.className='p-3 whitespace-nowrap';
+                const edit=document.createElement('button');edit.className='text-emerald-700 font-bold mr-3';edit.textContent='編輯';edit.onclick=()=>v3OpenUserForm(u);
+                const reset=document.createElement('button');reset.className='text-amber-700 font-bold';reset.textContent='重設密碼';reset.onclick=()=>v3ResetPassword(u);
+                td.append(edit,reset);tr.appendChild(td);tbody.appendChild(tr);
+            });
+        }
+        function v3OpenUserForm(user=null) {
+            v3EditingUser=user?{group:user.group,name:user.name}:null;
+            document.getElementById('v3-user-editor').classList.remove('hidden');
+            document.getElementById('v3-user-form-title').textContent=user?'編輯使用者':'新增帳號';
+            document.getElementById('v3-edit-group').value=user?.group||'';
+            document.getElementById('v3-edit-name').value=user?.name||'';
+            const roleMap={'管理員':'ADMIN','老師':'TEACHER','教師':'TEACHER','組長':'LEADER'};
+            document.getElementById('v3-edit-role').value=roleMap[user?.role]||user?.role||'學員';
+            document.getElementById('v3-edit-password').value='';
+            document.getElementById('v3-new-password-label').classList.toggle('hidden',!!user);
+            document.getElementById('v3-user-editor').scrollIntoView({behavior:'smooth',block:'center'});
+        }
+        async function v3AdminPost(payload) {
+            const response=await fetch(APPS_SCRIPT_URL,{method:'POST',body:JSON.stringify(payload)});
+            const result=await response.json();
+            if(!result.success) throw Error(result.error||'操作失敗');
+            return result;
+        }
+        async function v3SaveUserForm() {
+            const group=document.getElementById('v3-edit-group').value.trim();
+            const name=document.getElementById('v3-edit-name').value.trim();
+            const role=document.getElementById('v3-edit-role').value;
+            const password=document.getElementById('v3-edit-password').value;
+            if(!group||!name) return toast('請輸入組別及姓名',true);
+            if(!v3EditingUser&&password&&password.length<8) return toast('初始密碼至少 8 個字元',true);
+            const payload={action:v3EditingUser?'adminUpdateUser':'adminCreateUser',group,name,role};
+            if(v3EditingUser) Object.assign(payload,{oldGroup:v3EditingUser.group,oldName:v3EditingUser.name});
+            else payload.password=password;
+            if(v3EditingUser&&(group!==v3EditingUser.group||name!==v3EditingUser.name)&&!confirm('修改組別或姓名將影響登入識別，歷史紀錄不會自動改名。確定繼續？')) return;
+            try {
+                await v3AdminPost(payload);
+                document.getElementById('v3-user-editor').classList.add('hidden');
+                toast('使用者資料已儲存');
+                await v3LoadUsers();
+            } catch(err) {toast(err.message,true);}
+        }
+        async function v3ResetPassword(user) {
+            const password=prompt('請為「'+user.group+' / '+user.name+'」設定新密碼（至少 8 字元）：');
+            if(password===null) return;
+            if(password.length<8||password.length>128) return toast('密碼需為 8 至 128 字元',true);
+            if(!confirm('確定重設「'+user.name+'」的密碼？')) return;
+            try {
+                await v3AdminPost({action:'adminResetUserPassword',group:user.group,name:user.name,role:user.role,password});
+                toast('密碼已重設');
+                await v3LoadUsers();
+            } catch(err) {toast(err.message,true);}
+        }
+
         document.addEventListener('DOMContentLoaded', initApp);
     </script>
 </body>
