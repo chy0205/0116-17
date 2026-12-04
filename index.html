@@ -1209,7 +1209,7 @@
                         </div>
                     </div>
 
-                    <div class="border-t border-slate-700 pt-6">
+                    <div id="quiz-drive-settings" class="border-t border-slate-700 pt-6 hidden">
                         <label class="text-[10px] font-black text-slate-400 ml-2 uppercase tracking-widest">雲端上傳資料夾 ID
                             (Google Drive Folder ID)</label>
                         <input type="text" id="drive-folder-id"
@@ -1481,6 +1481,7 @@
             if (token) requestUrl.searchParams.set('token',token);
             return v2NativeFetch(requestUrl.toString(),options);
         };
+
 
         const SPREADSHEET_ID = '1jKcMtTuI9icxriEf9SzTF25c5ryPFnhQGjM6XhLQk0E';
         const TEAMS_GID = '1026036029';
@@ -1962,7 +1963,10 @@
         async function loadAdminDashboard(force = false) {
             if (!currentUser) return;
             const r = (currentUser.role || '').toUpperCase();
-            const isAdminOrTeacher = ['ADMIN', '管理員', 'TEACHER', '老師'].some(x => r.includes(x.toUpperCase()));
+            const isAdminOrTeacher = quizCanManage();
+            document.getElementById('quiz-config-container')?.classList.toggle('hidden',!isAdminOrTeacher);
+            document.getElementById('quiz-drive-settings')?.classList.toggle('hidden',!v3IsAdmin());
+            document.getElementById('quiz-save-btn').textContent=v3IsAdmin()?'儲存系統設定':'儲存測驗時段';
             const isLeader = ['LEADER', '組長'].some(x => r.includes(x.toUpperCase()));
 
             try {
@@ -2925,11 +2929,13 @@
             } catch (e) { toast('讀取測驗設定失敗：'+(e.message||e),true); }
         }
 
+        function quizCanManage() {return ['ADMIN','管理員','TEACHER','老師','教師'].includes(String(currentUser?.role||'').trim().toUpperCase());}
         let quizConfigBusy=false;
         function quizTaipeiMinute(date) {
             return new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(date);
         }
         async function writeQuizConfig(configObj,message) {
+            if(!quizCanManage())return toast('僅管理員與老師可修改測驗時段',true);
             if(quizConfigBusy)return;
             quizConfigBusy=true;
             const btn=document.getElementById('master-quiz-toggle');
@@ -2952,7 +2958,7 @@
             const e=document.getElementById('unified-quiz-end').value.replace('T',' ');
             if(!s||!e||e<s)return toast('請確認測驗開始與結束時間',true);
             const config=quizWindowConfig(s,e);
-            config.DRIVE_FOLDER_ID={start:document.getElementById('drive-folder-id').value.trim(),end:''};
+            if(v3IsAdmin())config.DRIVE_FOLDER_ID={start:document.getElementById('drive-folder-id').value.trim(),end:''};
             await writeQuizConfig(config,'系統設定已更新');
         }
         async function toggleMasterQuizStatus() {
@@ -3643,7 +3649,7 @@
                     document.getElementById('display-name').innerText = currentUser.name;
                     document.getElementById('display-role').innerText = currentUser.role || '學員';
                     const r = (currentUser.role || '').toUpperCase();
-                    if (['ADMIN', 'TEACHER', 'LEADER', '組長'].some(x => r.includes(x.toUpperCase()))) document.getElementById('nav-admin').classList.remove('hidden');
+                    document.getElementById('nav-admin').classList.toggle('hidden',!['ADMIN','管理員','TEACHER','老師','教師','LEADER','組長'].includes(r.trim()));
                     if (['ADMIN', 'TEACHER'].some(x => r.includes(x.toUpperCase()))) { 
                         document.getElementById('nav-questions').classList.remove('hidden'); 
                         document.getElementById('add-announcement-btn')?.classList.remove('hidden'); 
