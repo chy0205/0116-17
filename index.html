@@ -2212,7 +2212,6 @@
                         '#f87171', // 第五組 - 紅
                         '#67e8f9', // 第六組 - 淺藍
                         '#a78bfa', // 第七組 - 紫
-                        '#964B00', // 第八組 - 棕
                         '#fb923c'  // 馬來西亞 - 橘
                     ];
 
@@ -2247,7 +2246,7 @@
                             plugins: {
                                 title: {
                                     display: true,
-                                    text: '崇華班第17期小組積分表',
+                                    text: '崇華班第16期小組積分表',
                                     font: { size: 16, weight: '900' },
                                     color: '#0f172a',
                                     padding: { top: 0, bottom: 20 }
@@ -2888,6 +2887,7 @@
             try {
                 const res = await fetch(`${APPS_SCRIPT_URL}?action=getConfig`);
                 const config = await res.json();
+                if(!res.ok||config.success===false)throw Error(config.error||'無法讀取系統設定');
 
                 const driveFolder = config['DRIVE_FOLDER_ID'] || { start: '' };
                 const driveInput = document.getElementById('drive-folder-id');
@@ -2907,7 +2907,7 @@
                 if (eI) eI.value = formatForUI(sConf.end);
 
                 const now = new Date(), st = parseToTaipeiDate(sConf.start), et = parseToTaipeiDate(sConf.end);
-                currentQuizOpenStatus = (st && et && now >= st && now <= et);
+                currentQuizOpenStatus = !!(st && et && et > st && now >= st && now < et);
 
                 const adminBtn = document.getElementById('master-quiz-toggle');
                 if (adminBtn) {
@@ -2922,48 +2922,49 @@
                     studentBtn.innerText = currentQuizOpenStatus ? "載入考卷" : "測驗尚未開放";
                     if (timeHint) timeHint.classList.toggle('hidden', currentQuizOpenStatus);
                 }
-            } catch (e) { }
+            } catch (e) { toast('讀取測驗設定失敗：'+(e.message||e),true); }
         }
 
-        async function saveUnifiedQuizSettings(silent = false) {
-            const s = document.getElementById('unified-quiz-start').value.replace('T', ' ');
-            const e = document.getElementById('unified-quiz-end').value.replace('T', ' ');
-            const driveId = document.getElementById('drive-folder-id').value.trim();
-
-            if (!s || !e) return toast('時段不完整', true);
-
-            const configObj = {
-                '隨堂': { start: s, end: e }, '論語': { start: s, end: e }, '性理': { start: s, end: e }, '道德經': { start: s, end: e }, '六祖': { start: s, end: e },
-                'DRIVE_FOLDER_ID': { start: driveId, end: '' }
-            };
-
+        let quizConfigBusy=false;
+        function quizTaipeiMinute(date) {
+            return new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(date);
+        }
+        async function writeQuizConfig(configObj,message) {
+            if(quizConfigBusy)return;
+            quizConfigBusy=true;
+            const btn=document.getElementById('master-quiz-toggle');
+            if(btn)btn.disabled=true;
             try {
-                const res = await fetch(APPS_SCRIPT_URL, { method: 'POST', body: JSON.stringify({ action: 'updateConfig', config: JSON.stringify(configObj) }) });
-                if ((await res.json()).success) { if (!silent) toast('系統設定已更新'); loadQuizConfigs(); }
-            } catch (e) { }
+                const res=await fetch(APPS_SCRIPT_URL,{method:'POST',body:JSON.stringify({action:'updateConfig',config:JSON.stringify(configObj)})});
+                if(!res.ok)throw Error('HTTP '+res.status);
+                const result=await res.json();
+                if(!result.success)throw Error(result.error||'後端拒絕更新');
+                await loadQuizConfigs();
+                toast(message);
+            }catch(err){toast('設定更新失敗：'+(err.message||err),true);}
+            finally{quizConfigBusy=false;if(btn)btn.disabled=false;}
         }
-
+        function quizWindowConfig(s,e) {
+            return Object.fromEntries(['隨堂','論語','性理','道德經','六祖'].map(k=>[k,{start:s,end:e}]));
+        }
+        async function saveUnifiedQuizSettings() {
+            const s=document.getElementById('unified-quiz-start').value.replace('T',' ');
+            const e=document.getElementById('unified-quiz-end').value.replace('T',' ');
+            if(!s||!e||e<s)return toast('請確認測驗開始與結束時間',true);
+            const config=quizWindowConfig(s,e);
+            config.DRIVE_FOLDER_ID={start:document.getElementById('drive-folder-id').value.trim(),end:''};
+            await writeQuizConfig(config,'系統設定已更新');
+        }
         async function toggleMasterQuizStatus() {
-            if (currentQuizOpenStatus) {
-                const now = new Date();
-                const pad = (n) => String(n).padStart(2, '0');
-                const pastTime = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
-                document.getElementById('unified-quiz-start').value = pastTime.replace(' ', 'T');
-                document.getElementById('unified-quiz-end').value = pastTime.replace(' ', 'T');
-                await saveUnifiedQuizSettings(true);
-            } else quickOpenTwoHours();
+            if(quizConfigBusy)return;
+            if(currentQuizOpenStatus){
+                const past=quizTaipeiMinute(new Date(Date.now()-60000));
+                await writeQuizConfig(quizWindowConfig(past,past),'測驗已關閉');
+            }else await quickOpenTwoHours();
         }
-
         async function quickOpenTwoHours() {
-            const now = new Date(), end = new Date(now.getTime() + 2 * 60 * 60 * 1000);
-            const pad = (n) => String(n).padStart(2, '0');
-            const fG = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
-            const s = fG(now), e = fG(end);
-            try {
-                const configObj = { '隨堂': { start: s, end: e }, '論語': { start: s, end: e }, '性理': { start: s, end: e }, '道德經': { start: s, end: e }, '六祖': { start: s, end: e } };
-                const res = await fetch(APPS_SCRIPT_URL, { method: 'POST', body: JSON.stringify({ action: 'updateConfig', config: JSON.stringify(configObj) }) });
-                if ((await res.json()).success) { toast('已開放 2 小時'); loadQuizConfigs(); }
-            } catch (err) { }
+            const now=new Date();
+            await writeQuizConfig(quizWindowConfig(quizTaipeiMinute(now),quizTaipeiMinute(new Date(now.getTime()+7200000))),'已開放 2 小時');
         }
 
         async function loadHistoryData() {
