@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>考卷救援｜崇華十七期</title>
+<style>
+:root{font-family:system-ui,-apple-system,"Noto Sans TC",sans-serif;color:#203b35;background:#f0f6f3;line-height:1.55;accent-color:#087b63}
+*{box-sizing:border-box}
+body{margin:0;padding:24px 16px 48px}
+main{max-width:660px;margin:auto}
+header{margin:4px 0 22px}
+.brand{color:#087b63;font-size:13px;font-weight:700;letter-spacing:.06em;margin-bottom:7px}
+h1{font-size:30px;line-height:1.24;margin:0 0 8px}h2{font-size:18px;margin:0 0 12px}
+p{margin:0 0 12px}.muted{color:#61736d;font-size:14px}.box{padding:20px;border-radius:18px;background:white;border:1px solid #dce8e3;margin-bottom:16px}
+.notice{background:#fff7df;border:1px solid #ebd69c;color:#704e0b;padding:14px;border-radius:12px;margin:0 0 18px;font-size:14px}
+label.field{display:block;font-weight:650;font-size:14px;margin:0 0 16px}
+input[type=text]{display:block;width:100%;padding:13px 12px;margin-top:6px;font:inherit;font-size:16px;border:1px solid #bccdc6;border-radius:10px;background:#fbfdfc;color:#203b35}
+button,a.back{display:inline-flex;justify-content:center;align-items:center;gap:5px;border-radius:10px;min-height:46px;padding:11px 15px;font:inherit;font-weight:700;cursor:pointer;text-decoration:none}
+button{border:0;background:#087b63;color:white}button.secondary{background:#fff;color:#087b63;border:1px solid #b2d6c9}button:disabled{opacity:.48;cursor:not-allowed}.wide{width:100%}
+.actions{display:grid;gap:9px;grid-template-columns:1fr 1fr}.actions button{min-width:0}
+a.back{color:#087b63;font-weight:600;padding:6px 0}
+:focus-visible{outline:3px solid #1db398;outline-offset:3px}
+[hidden]{display:none!important}
+.status{font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere}
+.status:not(:empty){padding:12px;background:#eaf5ef;border-radius:10px;margin:10px 0}
+.status.error{background:#fff1ec;color:#942c20}
+.record{display:flex;align-items:flex-start;gap:12px;border:1px solid #d7e7de;border-radius:12px;padding:13px;margin:10px 0;cursor:pointer;min-width:0}
+.record input{flex:0 0 20px;min-height:20px;margin:3px 0}
+.record-info{flex:1;min-width:0}.record strong{display:block;overflow-wrap:anywhere}
+.record .details{font-size:13px;color:#61736d;margin:4px 0 0;overflow-wrap:anywhere}
+.record .kind{font-size:13px;font-weight:700;color:#087b63;margin-top:6px}
+#result-summary{font-weight:650}
+details{font-size:14px;color:#52675f;margin-top:14px}summary{cursor:pointer;font-weight:600}
+@media(max-width:360px){.actions{grid-template-columns:1fr}body{padding:18px 12px}.box{padding:16px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+  <div class="brand">崇華十七期整合管理系統</div>
+  <h1>考卷救援</h1>
+  <p class="muted">查找未成功送出的考卷，交由管理員確認及補登。</p>
+</header>
+<div class="notice"><strong>請使用原本考試的手機與瀏覽器。</strong><br>不要清除網站資料。此頁只讀取暫存，不會清除答案或送出成績。</div>
+<section class="box">
+  <h2>查找我的考卷</h2>
+  <form id="find-form" autocomplete="off">
+    <label class="field" for="group">組別
+      <input id="group" name="group" type="text" required placeholder="輸入考試時的完整組別">
+    </label>
+    <label class="field" for="name">姓名
+      <input id="name" name="name" type="text" required placeholder="輸入考試時的姓名">
+    </label>
+    <button type="submit" class="wide">尋找暫存考卷</button>
+  </form>
+  <div id="status" class="status" role="status" aria-live="polite"></div>
+</section>
+<section id="results" class="box" hidden>
+  <h2>可救援的考卷</h2>
+  <p id="result-summary"></p>
+  <p class="muted">請勾選需要救援的紀錄。不同網站共用相同網域，暫存紀錄不一定能判定來源期別，管理員須核對梯次。</p>
+  <div id="records"></div>
+  <div class="actions">
+    <button id="download" type="button" disabled>下載救援檔</button>
+    <button id="copy" type="button" class="secondary" disabled>複製救援資料</button>
+  </div>
+  <div id="export-status" class="status" role="status" aria-live="polite"></div>
+  <p class="muted">下載或複製後，請只交給班務管理員，不要公開傳送。此頁不會自動上傳資料。</p>
+  <details><summary>資料說明</summary>
+    <p>待送考卷包含原提交編號；作答草稿不一定已按下交卷，沒有提交編號或可靠交卷時間。救援檔不包含登入憑證、正解或配分，不是正式成績。</p>
+  </details>
+</section>
+<a class="back" href="./">返回十七期系統</a>
+</main>
+<script>
+"use strict";
+// This page deliberately never writes to storage, calls a server, or imports any authentication data.
+function parse(value) {
+  try { return JSON.parse(value); } catch (_) { return null; }
+}
+function plain(value) {
+  return typeof value === "string" || typeof value === "number" || typeof value === "boolean" ? String(value) : "";
+}
+function array(value) {
+  const p = typeof value === "string" ? parse(value) : value;
+  return Array.isArray(p) ? p : null;
+}
+function decode(value) {
+  try { return decodeURIComponent(value); } catch (_) { return ""; }
+}
+function answered(value) {
+  const answer = plain(value).trim();
+  return answer !== "" && answer !== "未作答";
+}
+function makeRecord(source, group, name, roundId, quizType, submissionId, responses) {
+  return {
+    source: source, group: group, name: name, roundId: roundId, quizType: quizType,
+    submissionId: submissionId || null, questionCount: responses.length,
+    answeredCount: responses.filter(r => answered(r.answer)).length, responses: responses
+  };
+}
+function readRecoveryRecords(storage, group, name) {
+  const records = [];
+  let skipped = 0;
+  let keys = [];
+  for (let i = 0; i < storage.length; i++) {
+    const key = storage.key(i);
+    if (typeof key === "string" && (key.startsWith("quiz_pending_") || key.startsWith("quiz_draft_"))) keys.push(key);
+  }
+  for (const key of keys) {
+    if (key.startsWith("quiz_pending_")) {
+      const payload = parse(storage.getItem(key));
+      if (!payload || typeof payload !== "object") { skipped++; continue; }
+      if (plain(payload.group) !== group || plain(payload.name) !== name) continue;
+      const roundId = plain(payload.roundId), quizType = plain(payload.quizType), submissionId = plain(payload.submissionId);
+      const expectedKey = "quiz_pending_" + [roundId, group, name].map(encodeURIComponent).join("_");
+      if (!roundId || !quizType || expectedKey !== key) { skipped++; continue; }
+      const answers = array(payload.userAnswersJson);
+      if (!answers || !answers.length) { skipped++; continue; }
+      const originals = array(payload.quizDataJson) || [];
+      const responses = answers.map((item, i) => ({
+        number: i + 1,
+        question: plain(item && item.question) || plain(originals[i] && originals[i].question),
+        answer: plain(item && item.userAnswer) || "未作答"
+      }));
+      records.push(makeRecord("pending", group, name, roundId, quizType, submissionId, responses));
+    } else {
+      const match = key.match(/^quiz_draft_([^_]+)_/);
+      if (!match) continue;
+      const roundId = decode(match[1]);
+      if (!roundId) continue;
+      const prefix = "quiz_draft_" + [roundId, group, name].map(encodeURIComponent).join("_") + "_";
+      if (!key.startsWith(prefix)) continue;
+      const quizType = decode(key.slice(prefix.length));
+      const draft = parse(storage.getItem(key));
+      if (!quizType || !draft || !Array.isArray(draft.answers) || !Array.isArray(draft.questions) ||
+          !draft.answers.length || draft.answers.length !== draft.questions.length) { skipped++; continue; }
+      const responses = draft.answers.map((value, i) => {
+        const response = {number:i + 1,question:plain(draft.questions[i]),answer:plain(value) || "未作答"};
+        if (Array.isArray(draft.selections && draft.selections[i])) response.selections = draft.selections[i].map(plain).filter(v => v !== "");
+        return response;
+      });
+      records.push(makeRecord("draft", group, name, roundId, quizType, null, responses));
+    }
+  }
+  // A pending payload and its identical draft are two copies of the same answers.
+  // Preserve any differing drafts; do not delete any browser data.
+  const signature = r => JSON.stringify([r.roundId,r.quizType,r.responses.map(a=>[a.question,a.answer])]);
+  const pendingSignatures = new Set(records.filter(r=>r.source==="pending").map(signature));
+  const filtered = records.filter(r=>r.source!=="draft" || !pendingSignatures.has(signature(r)));
+  filtered.sort((a,b) => Number(b.source==="pending")-Number(a.source==="pending"));
+  return {records:filtered,skipped:skipped};
+}
+function buildExport(records) {
+  return {
+    format:"chonghua-quiz-recovery",version:1,exportedAt:new Date().toISOString(),
+    exportedFrom:"0116-17",
+    note:"原始期別及交卷時間未驗證，需管理員依梯次及提交編號核對。不得直接視為正式成績。",
+    records:records
+  };
+}
+let found = [];
+const groupInput=document.getElementById("group"),nameInput=document.getElementById("name");
+const results=document.getElementById("results"),status=document.getElementById("status");
+const recordsEl=document.getElementById("records"),exportStatus=document.getElementById("export-status");
+const download=document.getElementById("download"),copy=document.getElementById("copy");
+function setMessage(el,message,error) {
+  el.textContent=message;
+  el.classList.toggle("error",Boolean(error));
+}
+function selectedRecords() {
+  return Array.from(recordsEl.querySelectorAll("input[type=checkbox]:checked")).map(box=>found[Number(box.value)]).filter(Boolean);
+}
+function syncSelection() {
+  const n=selectedRecords().length;
+  download.disabled=copy.disabled=n===0;
+  document.getElementById("result-summary").textContent="找到 "+found.length+" 份紀錄，已選取 "+n+" 份";
+}
+function render(foundRecords) {
+  found=foundRecords;
+  recordsEl.replaceChildren();
+  for (let i=0;i<found.length;i++) {
+    const r=found[i], label=document.createElement("label"), box=document.createElement("input");
+    label.className="record";box.type="checkbox";box.value=String(i);box.checked=true;
+    const info=document.createElement("div");info.className="record-info";
+    const title=document.createElement("strong");
+    title.textContent=r.quizType+"｜已作答 "+r.answeredCount+"/"+r.questionCount+" 題";
+    const kind=document.createElement("div");kind.className="kind";
+    kind.textContent=r.source==="pending"?"待送考卷（有原提交資料）":"作答草稿（尚未確認交卷）";
+    const detail=document.createElement("div");detail.className="details";
+    detail.textContent="梯次："+r.roundId+(r.submissionId?"\n提交編號："+r.submissionId:"");
+    detail.style.whiteSpace="pre-line";
+    box.addEventListener("change",syncSelection);info.append(title,kind,detail);label.append(box,info);recordsEl.append(label);
+  }
+  results.hidden=found.length===0;
+  syncSelection();
+}
+document.getElementById("find-form").addEventListener("submit",event=>{
+  event.preventDefault();
+  const group=groupInput.value.trim(),name=nameInput.value.trim();
+  render([]);setMessage(exportStatus,"",false);
+  if (!group || !name) {setMessage(status,"請輸入完整組別及姓名。",true);return;}
+  try {
+    const r=readRecoveryRecords(localStorage,group,name);
+    render(r.records);
+    if (r.records.length) setMessage(status,"已找到可救援的暫存。請下載選取紀錄並交給管理員。"+(r.skipped?" 部分暫存格式無法讀取。":""),false);
+    else setMessage(status,"找不到相符的暫存考卷。請確認是原本考試的手機、瀏覽器、組別及姓名。已成功收件的考卷也可能已自動清除暫存。",true);
+  } catch (_) {
+    setMessage(status,"無法讀取此瀏覽器的網站暫存。請確認網站資料未被封鎖或清除。",true);
+  }
+});
+function exportText() {
+  const selected=selectedRecords();
+  if (!selected.length) return "";
+  return JSON.stringify(buildExport(selected),null,2);
+}
+download.addEventListener("click",()=>{
+  try {
+    const value=exportText();if(!value)return;
+    const url=URL.createObjectURL(new Blob([value],{type:"application/json;charset=utf-8"}));
+    const link=document.createElement("a");
+    link.href=url;link.download="考卷救援_"+new Date().toISOString().slice(0,10)+".json";
+    document.body.append(link);link.click();link.remove();
+    setTimeout(()=>URL.revokeObjectURL(url),1000);
+    setMessage(exportStatus,"已建立救援檔下載。請確認檔案已儲存，再傳給管理員。",false);
+  }catch(_){setMessage(exportStatus,"無法建立下載，請改用複製救援資料。",true);}
+});
+copy.addEventListener("click",async()=>{
+  const value=exportText();if(!value)return;
+  try {
+    if(navigator.clipboard?.writeText) await navigator.clipboard.writeText(value);
+    else throw Error("Clipboard unavailable");
+    setMessage(exportStatus,"已複製選取的救援資料，請貼給管理員。",false);
+  }catch(_){
+    setMessage(exportStatus,"此瀏覽器不允許直接複製，請改用下載救援檔。",true);
+  }
+});
+</script>
+</body>
+</html>
