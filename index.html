@@ -3312,11 +3312,31 @@
         function openProxyModal(g, n) { proxyTarget = { group: g, name: n }; document.getElementById('proxy-target-display').innerText = `${g} - ${n}`; document.getElementById('proxy-sign-modal').style.display = "flex"; }
         function closeProxyModal() { document.getElementById('proxy-sign-modal').style.display = "none"; }
         async function submitProxySignIn() {
-            const btn = document.getElementById('proxy-submit-btn'); btn.disabled = true;
+            const btn = document.getElementById('proxy-submit-btn');
+            if (!btn || btn.disabled || !proxyTarget || !currentUser) return;
+            btn.disabled = true;
+            const oldText = btn.textContent;
+            btn.textContent = '更新中…';
+            toast('正在更新出席紀錄…', false, true);
             try {
-                const res = await fetch(APPS_SCRIPT_URL, { method: 'POST', body: JSON.stringify({ action: 'signIn', group: proxyTarget.group, name: proxyTarget.name, leaveType: document.getElementById('proxy-status-select').value, reason: document.getElementById('proxy-reason-input').value, admin: currentUser.name }) });
-                if ((await res.json()).success) { toast('完成'); closeProxyModal(); loadAdminDashboard(); }
-            } catch (e) { } finally { btn.disabled = false; }
+                const target = {...proxyTarget};
+                const res = await fetch(APPS_SCRIPT_URL, { method: 'POST', body: JSON.stringify({ action: 'signIn', group: target.group, name: target.name, leaveType: document.getElementById('proxy-status-select').value, reason: document.getElementById('proxy-reason-input').value, admin: currentUser.name }) });
+                const result = await res.json();
+                if (!res.ok || !result.success) {
+                    const error = result.error || result.message || ('HTTP ' + res.status);
+                    toast('更新出席紀錄失敗：' + quizEscape(error), true);
+                    return;
+                }
+                closeProxyModal();
+                toast('出席紀錄已更新');
+                await loadAdminDashboard(true);
+            } catch (e) {
+                console.error('Update attendance failed:', e);
+                toast('更新出席紀錄時連線異常，請先確認試算表是否已寫入，再重新嘗試。', true);
+            } finally {
+                btn.disabled = false;
+                btn.textContent = oldText;
+            }
         }
 
         async function startQuizFlow() {
