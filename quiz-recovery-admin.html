@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow,noarchive">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
-<title>救援考卷審核｜崇華十七期</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://script.google.com https://script.googleusercontent.com; form-action 'none'; base-uri 'none'">
+<title>救援考卷審核｜17 期</title>
 <style>
 :root{font-family:system-ui,-apple-system,"Noto Sans TC",sans-serif;color:#203b35;background:#f0f5f2;line-height:1.55;accent-color:#087b63}
 *{box-sizing:border-box}body{margin:0;padding:30px 18px 52px}main{max-width:1160px;margin:auto}
@@ -28,11 +28,11 @@ details{min-width:250px;max-width:380px}summary{font-weight:700;cursor:pointer;c
 <body>
 <main>
 <header>
-  <div class="brand">崇華十七期整合管理系統</div>
+  <div class="brand">崇華十七期整合管理系統｜17 期</div>
   <h1>救援考卷審核</h1>
-  <p class="muted">匯入救援檔與試算表備份，核對後匯出補登資料。</p>
+  <p class="muted">以最新修正題庫重新試算，確認新舊差異後補登。</p>
 </header>
-<div class="notice"><strong>離線審核版：不會寫入正式成績、不會上傳檔案。</strong> 資料只在目前瀏覽器內處理；請由管理員在自己的裝置使用，避免在公用電腦開啟題庫正解。</div>
+<div class="notice"><strong>最新版題庫審核：</strong> 先在本期主系統登入 ADMIN。可自動讀取本期最新題庫（須部署新版 GS），或手動載入剛從本期試算表下載的題庫 CSV 進行本機審核。只有確認正式補登才會寫入；不修改原有成績。</div>
 <section class="panel">
   <h2>匯入資料</h2>
   <p class="muted">在 Google 試算表選取相應工作表，以「檔案 → 下載 → 逗號分隔值（.csv）」下載。請匯入涵蓋欲救援梯次的完整收件備份及可能涉及的結果月份。</p>
@@ -53,6 +53,15 @@ details{min-width:250px;max-width:380px}summary{font-weight:700;cursor:pointer;c
       <input id="officials" type="file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values" multiple>
     </div>
   </div>
+  <details style="margin:16px 0"><summary>手動匯入最新題庫（尚未部署新版 GS 或無法連線時使用）</summary>
+    <p class="muted">從本期試算表逐一下載目前修正完成的題庫 CSV／TSV。若選擇手動匯入，須提供隨堂及所有待補登的選修科目；不要使用舊備份。未提供時先嘗試從後端讀取。</p>
+    <div class="files"><div class="file-box"><label for="bank-0">隨堂最新題庫</label><input id="bank-0" type="file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values"></div>
+<div class="file-box"><label for="bank-1">論語最新題庫</label><input id="bank-1" type="file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values"></div>
+<div class="file-box"><label for="bank-2">性理最新題庫</label><input id="bank-2" type="file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values"></div>
+<div class="file-box"><label for="bank-3">道德經最新題庫</label><input id="bank-3" type="file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values"></div>
+<div class="file-box"><label for="bank-4">六祖最新題庫</label><input id="bank-4" type="file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values"></div></div>
+    <label class="check"><input type="checkbox" id="bank-confirm">我確認手動選取的是本期最新修正完成的題庫，不是舊版備份。</label>
+  </details>
   <label class="check"><input type="checkbox" id="coverage">我已確認提供完整、正確的期別與相關月份資料，供重複紀錄核對。</label>
   <div class="actions" style="margin-top:14px">
     <button id="analyze" type="button">開始核對與試算</button>
@@ -63,7 +72,7 @@ details{min-width:250px;max-width:380px}summary{font-weight:700;cursor:pointer;c
 <section class="panel" id="review-panel" hidden>
   <h2>審核結果</h2>
   <div class="metrics" id="metrics"></div>
-  <p class="muted">分數依匯入的同梯次、同科目、題目順序完全相符且評分版本唯一的收件快照計算；本工具依已確認的舊版 GS 評分規則試算，實際部署版仍須由管理員確認；不自行改寫配分。草稿及同梯次已有其他提交的紀錄須個別核准。</p>
+  <p class="muted">分數以最新題庫試算；原收件快照僅供核對題目、歸檔及舊版分數。若答案、配分、加分或圖片曾修改，請展開差異並逐筆確認；題目內容或順序不符仍不可補登。正式補登前後端會再次驗證最新題庫及分數。</p>
   <div class="actions">
     <button class="secondary" id="select-ready" type="button">全選可補登</button>
     <button class="secondary" id="clear-selected" type="button">取消全選</button>
@@ -75,8 +84,9 @@ details{min-width:250px;max-width:380px}summary{font-weight:700;cursor:pointer;c
       <tbody id="review-body"></tbody>
     </table>
   </div>
-  <label class="check"><input type="checkbox" id="confirm">我已核對勾選的紀錄、原始題庫及既有成績，確認可供後續補登。</label>
+  <label class="check"><input type="checkbox" id="confirm">我已核對勾選的紀錄、最新題庫、新舊差異及既有成績，確認採用最新題庫補登。</label>
   <div class="actions" style="margin-top:12px">
+    <button id="import-official" type="button" disabled>確認匯入正式成績（17 期）</button>
     <button id="export-json" type="button" disabled>匯出補登 JSON</button>
     <button id="export-csv" type="button" class="secondary" disabled>匯出審核 CSV</button>
   </div>
@@ -112,7 +122,7 @@ function normalizeQuestions(v){
   }
   return result;
 }
-function parseTable(text){
+function parseTable(text,raw=false){
   const s=String(text).replace(/^\uFEFF/,"");
   const first=s.split(/\r?\n/,1)[0];const sep=first.includes("\t")?"\t":",";
   const rows=[];let row=[],field="",quoted=false,started=false;
@@ -129,6 +139,7 @@ function parseTable(text){
   if(quoted)throw Error("CSV 有未結束的引號");
   if(field!==""||row.length||started)endRow();
   if(!rows.length)throw Error("檔案沒有表格資料");
+  if(raw)return rows;
   const headers=rows.shift().map(v=>v.trim());
   if(new Set(headers.filter(Boolean)).size!==headers.filter(Boolean).length)throw Error("表格欄位標題重複");
   return {headers,rows:rows.map(row=>Object.fromEntries(headers.map((h,i)=>[h,row[i]??""])))};
@@ -150,6 +161,58 @@ function responseSig(r){return JSON.stringify([r.group,r.name,r.roundId,r.quizTy
 function slotSig(r){return key(r.group,r.name,r.roundId,r.quizType);}
 function questionSig(questions){return JSON.stringify(questions.map(q=>q.question));}
 function scoringSig(questions){return JSON.stringify(questions.map(q=>[q.question,q.answer,q.score,q.isBonus]));}
+function bankSig(questions){return JSON.stringify(questions.map(q=>[q.question,q.answer,q.score,q.isBonus,q.photo]));}
+async function sha256(s){const h=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s));return Array.from(new Uint8Array(h),b=>b.toString(16).padStart(2,"0")).join("");}
+const SITE_ID="1jKcMtTuI9icxriEf9SzTF25c5ryPFnhQGjM6XhLQk0E";
+const API_URL="https://script.google.com/macros/s/AKfycbzfMs_aayDbZLM3ZpGHofVkb17WuHXf8easyIdBx1JHd7zioTIlNF0mNuT6OpxzKdBk6g/exec";
+const SUBJECTS=["隨堂","論語","性理","道德經","六祖"];
+const BANK_INPUT_IDS=[...SUBJECTS.map((_,i)=>"bank-"+i),"bank-confirm"];
+function sessionToken(){try{return JSON.parse(localStorage.getItem("sh_user_secure")||"null")?.token||"";}catch(_){return "";}}
+async function api(body){
+  const token=sessionToken();if(!token)throw Error("請先在本期首頁登入 ADMIN");
+  const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),30000);
+  try{const response=await fetch(API_URL,{method:"POST",body:JSON.stringify({...body,token}),signal:controller.signal});
+    if(!response.ok)throw Error("後端 HTTP "+response.status);
+    return await response.json();
+  }finally{clearTimeout(timer);}
+}
+function parseBank(text){
+  const result=parseTable(text,true).map(cells=>{
+    const c0=(cells[0]||"").trim(),c1=(cells[1]||"").trim();
+    const offset=c0.length>0&&c0.length<=5&&/^[Qq\d\.\s]+$/.test(c0)&&c1.length>c0.length?1:0;
+    const question=(cells[offset]||"").trim();
+    if(!question||["題目","題目內容","question","questions","questiontext"].includes(question.toLowerCase().replace(/\s+/g,"").replace(/[：:]/g,"")))return null;
+    const split=x=>String(x||"").split(/[,，\n;]+/).map(v=>v.trim()).filter(Boolean);
+    const raw=cells[offset+4];const score=raw==null||raw.trim()===""?0:parseFloat(raw);
+    if(!Number.isFinite(score)||score<0)throw Error("題庫配分無效："+question);
+    return {question,answer:split(cells[offset+3]),score,isBonus:["是","yes","true","y","1"].includes((cells[offset+6]||"").toLowerCase().trim()),photo:(cells[offset+5]||"").trim()};
+  }).filter(Boolean);
+  const q=normalizeQuestions(result);if(!q)throw Error("題庫格式或答案不完整");return q;
+}
+async function latestBanks(recs){
+  const subjects=[...new Set(recs.map(r=>r.quizType))];
+  if(subjects.some(t=>!SUBJECTS.includes(t)))throw Error("救援檔含不支援科目");
+  const map=new Map(),manual=SUBJECTS.some((_,i)=>$("bank-"+i).files.length);
+  if(manual){
+    if(!$("bank-confirm").checked)throw Error("請確認手動題庫為本期最新修正版");
+    const required=[...new Set(["隨堂",...subjects])],part=new Map();
+    for(const t of required){const file=$("bank-"+SUBJECTS.indexOf(t)).files[0];if(!file)throw Error("缺少 "+t+" 最新題庫 CSV");
+      if(file.size>10*1024*1024)throw Error("題庫檔案過大："+t);part.set(t,parseBank(await file.text()));}
+    for(const t of subjects){const q=[...part.get("隨堂"),...part.get(t)];map.set(t,{q,hash:await sha256(bankSig(q)),source:"手動匯入最新版 CSV"});}
+  }else{
+    for(const t of subjects){
+      let result;try{result=await api({action:"adminPreviewRecoveryBank",quizType:t,siteSpreadsheetId:SITE_ID});}catch(e){throw Error("無法讀取最新題庫："+e.message+"。請登入本期並部署新版 GS，或展開手動匯入最新題庫 CSV。");}
+      const q=normalizeQuestions(result.questions);
+      if(!result.success||result.spreadsheetId!==SITE_ID||!q)throw Error((result.error||"新版 GS 尚未啟用或期別不符")+"。可手動匯入本期最新題庫 CSV。");
+      const hash=await sha256(bankSig(q));if(hash!==result.bankFingerprint)throw Error("最新題庫校驗不符");
+      map.set(t,{q,hash,source:"系統即時題庫"});
+    }
+  }
+  return map;
+}
+function versionDiff(old,latest){
+  return latest.map((q,i)=>({i,q,old:old[i]})).filter(x=>JSON.stringify([x.old.answer,x.old.score,x.old.isBonus,x.old.photo])!==JSON.stringify([x.q.answer,x.q.score,x.q.isBonus,x.q.photo]));
+}
 function takeReceiptRows(tables){
   const all=[],snapshots=new Map();
   for(const table of tables){
@@ -162,8 +225,9 @@ function takeReceiptRows(tables){
         const q=normalizeQuestions(p.quizDataJson),a=array(p.userAnswersJson);
         if(q&&a&&a.length===q.length&&a.every((x,i)=>x&&typeof x.userAnswer==="string"&&(!x.question||x.question===q[i].question))){
           item.responses=a.map((x,i)=>({number:i+1,question:q[i].question,answer:x.userAnswer||"未作答"}));
-          const s={questions:q,submissionId:item.submissionId,receivedAt:item.time};
-          const k=snapshotKey(item);if(!snapshots.has(k))snapshots.set(k,[]);snapshots.get(k).push(s);
+          item.recovery=p.recovery||null;
+          if(!p.recovery){const s={questions:q,submissionId:item.submissionId,receivedAt:item.time};
+          const k=snapshotKey(item);if(!snapshots.has(k))snapshots.set(k,[]);snapshots.get(k).push(s);}
         }
       }
       all.push(item);
@@ -174,7 +238,7 @@ function takeReceiptRows(tables){
 function takeOfficialRows(tables){
   const all=[],ids=new Map();
   for(const table of tables){
-    requireHeaders(table,["組別","姓名","科目","測驗梯次編號","提交編號","分數"]);
+    requireHeaders(table,["組別","姓名","科目","分數"]);
     for(const row of table.rows){
       if(!trim(row["組別"])||!trim(row["姓名"]))continue;
       const x={group:trim(row["組別"]),name:trim(row["姓名"]),quizType:trim(row["科目"]),roundId:trim(row["測驗梯次編號"]),submissionId:trim(row["提交編號"]),score:trim(row["分數"])};
@@ -199,7 +263,7 @@ async function stableId(r){
   const h=await crypto.subtle.digest("SHA-256",bytes);
   return "recovery-"+Array.from(new Uint8Array(h)).map(b=>b.toString(16).padStart(2,"0")).join("");
 }
-async function analyzeData(recoveryRows,receipts,officials){
+async function analyzeData(recoveryRows,receipts,officials,banks){
   const unique=[],warnings=[],seen=new Map(),conflicts=new Set();
   for(const r of recoveryRows){
     const k=r.submissionId?"id:"+r.submissionId:"data:"+responseSig(r);
@@ -218,7 +282,7 @@ async function analyzeData(recoveryRows,receipts,officials){
     if(r.submissionId&&officials.ids.has(r.submissionId)){
       row.label="已有正式成績";row.notes.push("結果表已有相同提交編號，不應補登。");continue;
     }
-    if(r.submissionId&&receipts.ids.has(r.submissionId)){
+    if(r.submissionId&&receipts.ids.has(r.submissionId)&&receipts.ids.get(r.submissionId).status!=="救援待補寫"){
       const old=receipts.ids.get(r.submissionId);
       row.label=old.status==="已完成"?"已收件完成":"已收件／待補寫";
       row.notes.push("收件備份已有相同提交編號；不要重複匯入，請先處理原收件。");continue;
@@ -228,16 +292,29 @@ async function analyzeData(recoveryRows,receipts,officials){
       row.label="找不到相符題庫";row.notes.push("沒有同梯次、同科目且題目順序完全相符的原始收件快照。不可使用不同版本猜測評分。");continue;
     }
     const versions=new Map();
-    for(const snap of candidates){const sig=scoringSig(snap.questions);if(!versions.has(sig))versions.set(sig,snap);}
-    if(versions.size!==1){row.label="原題庫版本衝突";row.notes.push("同一梯次存在不同答案或配分版本，需要人工核對，不自動選用。");continue;}
+    for(const snap of candidates){const sig=bankSig(snap.questions);if(!versions.has(sig))versions.set(sig,snap);}
+    const bank=banks.get(r.quizType);
+    if(!bank||questionSig(bank.q)!==questionSig(r.responses)){
+      row.label="最新題庫題目不符";row.notes.push("最新題庫的題目數、內容或順序與原考卷不同；不可直接換算。");continue;
+    }
     const snap=versions.values().next().value;
-    row.snapshotId=snap.submissionId;
-    const photoConflict=new Set(candidates.map(s=>JSON.stringify(s.questions.map(q=>q.photo)))).size>1;
-    if(photoConflict)row.notes.push("原收件照片網址版本不一，明細圖片取自所選評分快照，須另行確認。");
-    row.grade=grade(r.responses,snap.questions);
+    row.snapshotId=snap.submissionId;row.bankFingerprint=bank.hash;row.bankSource=bank.source;
+    row.notes.push("參考原收件："+snap.receivedAt+"；正式補登沿用原收件月份，時間戳記為實際補登時間。");
+    row.grade=grade(r.responses,bank.q);
+    row.versions=[...versions.values()].map((v,i)=>({number:i+1,receivedAt:v.receivedAt,submissionId:v.submissionId,grade:grade(r.responses,v.questions),diff:versionDiff(v.questions,bank.q)}));
+    const photoConflict=row.versions.some(v=>v.diff.length>0);
+    if(versions.size>1||photoConflict)row.notes.push("已改用最新題庫。歷史版本 "+versions.size+" 種，請展開比較各版試算分數及差異，逐筆核准。");
+    row.notes.push("計分來源："+bank.source+"；版本校驗 "+bank.hash.slice(0,12));
     if(!row.exportSubmissionId)row.exportSubmissionId=await stableId(r);
-    if(officials.ids.has(row.exportSubmissionId)||receipts.ids.has(row.exportSubmissionId)){
+    const prior=receipts.ids.get(row.exportSubmissionId);
+    if(officials.ids.has(row.exportSubmissionId)||(prior&&prior.status!=="救援待補寫")){
       row.label="救援編號已存在";row.notes.push("此份相同作答的救援編號已出現在匯入的正式資料中。");continue;
+    }
+    if(prior){
+      if(!prior.recovery||prior.recovery.bankMode!=="current"||prior.recovery.bankFingerprint!==row.bankFingerprint||!prior.responses||responseSig(prior)!==responseSig(r)){
+        row.label="待補寫版本不一致";row.notes.push("已核准的原收件與目前題庫或作答不符，請人工核對。");continue;
+      }
+      row.notes.push("此筆已安全收件但尚未寫入，核准後可使用相同提交編號重試。");
     }
     const relatedReceipt=receipts.all.filter(x=>studentKey(x)===slotSig(r));
     const relatedOfficial=officials.all.filter(x=>studentKey(x)===slotSig(r));
@@ -251,15 +328,15 @@ async function analyzeData(recoveryRows,receipts,officials){
     if(legacy)row.notes.push("結果表中有該學員缺少梯次的紀錄，須人工確認。");
     if(!r.submissionId)row.notes.push("匯出使用新產生的穩定救援編號，不是原提交編號。");
     row.eligible=true;
-    if(r.source==="draft"||identical||relatedReceipt.length||relatedOfficial.length||legacy||!r.submissionId||photoConflict||importedOthers){
-      row.status="review";row.label="需個別審核";
+    if(prior||r.source==="draft"||identical||relatedReceipt.length||relatedOfficial.length||legacy||!r.submissionId||photoConflict||versions.size>1||importedOthers){
+      row.status="review";row.label=versions.size>1||photoConflict?"最新題庫差異待確認":"需個別審核";
     }else{row.status="ready";row.label="可補登";}
   }
   return {results,warnings};
 }
 function makeExport(rows){
   return {format:"chonghua-quiz-admin-review",version:1,reviewedAt:new Date().toISOString(),status:"審核通過待補登",note:"不代表已正式補登；原交卷時間未驗證。須由受權管理員核對、去重並保存操作紀錄。",
-    records:rows.map(r=>({group:r.group,name:r.name,roundId:r.roundId,quizType:r.quizType,source:r.source,originalSubmissionId:r.submissionId,submissionId:r.exportSubmissionId,originalSubmittedAt:null,referenceSubmissionId:r.snapshotId,score:r.grade.score,maxScore:r.grade.maxScore,details:r.grade.details,reviewNotes:r.notes,reviewStatus:"已審核待補登"}))};
+    records:rows.map(r=>({group:r.group,name:r.name,roundId:r.roundId,quizType:r.quizType,source:r.source,originalSubmissionId:r.submissionId,submissionId:r.exportSubmissionId,originalSubmittedAt:null,referenceSubmissionId:r.snapshotId,bankMode:"current",siteSpreadsheetId:SITE_ID,bankFingerprint:r.bankFingerprint,score:r.grade.score,maxScore:r.grade.maxScore,details:r.grade.details,reviewNotes:r.notes,reviewStatus:"已審核待補登"}))};
 }
 function csvField(v){let s=clean(v);if(/^[\s]*[=+\-@]|^[\t\r\n]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';}
 function makeCsv(data){
@@ -291,7 +368,7 @@ function sync(){
   const n=currentSelection().length;
   $("selected").textContent="已選 "+n+" 筆";
   const enabled=n>0&&$("confirm").checked&&$("coverage").checked&&!busy;
-  $("export-json").disabled=$("export-csv").disabled=!enabled;
+  $("export-json").disabled=$("export-csv").disabled=$("import-official").disabled=!enabled;
   for(const el of document.querySelectorAll("[data-row]"))el.checked=selected.has(Number(el.dataset.row));
 }
 function draw(){
@@ -308,7 +385,22 @@ function draw(){
     const st=node("td");st.append(node("span",r.label,"badge "+(r.status==="ready"?"ok":r.status==="review"?"warn":"block")));tr.append(st);
     const det=node("td");for(const n of r.notes)det.append(node("div",n,"small"));
     if(r.snapshotId)det.append(node("div","評分快照："+short(r.snapshotId),"small"));
-    const details=node("details");details.append(node("summary","查看逐題作答"));
+    if(r.versions?.length){
+      const diff=node("details");diff.append(node("summary","比較新舊分數及題庫差異（"+r.versions.length+" 個舊版）"));
+      for(const v of r.versions){
+        const block=node("div",undefined,"detail-item");const delta=r.grade.score-v.grade.score;
+        block.append(node("b","舊版 "+v.number+"："+v.grade.score+" / "+v.grade.maxScore+" → 最新 "+r.grade.score+" / "+r.grade.maxScore+"（"+(delta>0?"+":"")+delta+" 分）"),node("div","原收件："+v.receivedAt+"｜"+short(v.submissionId),"small"));
+        if(!v.diff.length)block.append(node("p","答案、配分、加分及圖片皆相同。"));
+        for(const {i,q,old} of v.diff){
+          const detail=node("div",undefined,"small");
+          detail.append(node("b","第 "+(i+1)+" 題："+q.question),node("p","舊答案："+old.answer.join("、")+"；配分 "+old.score+"；加分 "+(old.isBonus?"是":"否")),node("p","新答案："+q.answer.join("、")+"；配分 "+q.score+"；加分 "+(q.isBonus?"是":"否")),node("p","本題得分："+v.grade.details[i].earned+" → "+r.grade.details[i].earned+(q.photo!==old.photo?"；圖片網址已更新":"")));
+          block.append(detail);
+        }
+        diff.append(block);
+      }
+      det.append(diff);
+    }
+    const details=node("details");details.append(node("summary","查看最新題庫逐題作答"));
     details.addEventListener("toggle",()=>{if(!details.open||details.dataset.built)return;details.dataset.built="1";
       const items=r.grade?r.grade.details:r.responses.map(a=>({question:a.question,userAnswer:a.answer}));
       items.forEach((a,i)=>{const item=node("div",undefined,"detail-item");item.append(node("b",(i+1)+". "+a.question),node("p","學員作答："+a.userAnswer));
@@ -327,20 +419,21 @@ async function runAnalysis(){
   invalidate();
   if(!$("recoveries").files.length||!$("receipts").files.length||!$("officials").files.length){message($("status"),"請先選取三類檔案：救援 JSON、考卷收件備份、正式結果表。",true);return;}
   if(!$("coverage").checked){message($("status"),"請確認匯入資料涵蓋正確期別及相關月份。",true);return;}
-  busy=true;$("analyze").disabled=true;$("reset").disabled=true;for(const id of ["recoveries","receipts","officials","coverage"])$(id).disabled=true;
+  busy=true;$("analyze").disabled=true;$("reset").disabled=true;for(const id of ["recoveries","receipts","officials","coverage",...BANK_INPUT_IDS])$(id).disabled=true;
   message($("status"),"正在讀取檔案與核對資料…");
   try{
     const [recs,receipts,officials]=await Promise.all([readFiles($("recoveries").files,"recovery"),readFiles($("receipts").files,"table"),readFiles($("officials").files,"table")]);
     const ri=takeReceiptRows(receipts),oi=takeOfficialRows(officials);
-    const result=await analyzeData(recs,ri,oi);reviewed=result.results;
+    const banks=await latestBanks(recs);
+    const result=await analyzeData(recs,ri,oi,banks);reviewed=result.results;
     draw();
     message($("status"),"完成核對：讀取 "+ri.all.length+" 筆收件備份及 "+oi.all.length+" 筆正式結果。"+(result.warnings.length?"\n"+result.warnings.length+" 份相同匯入資料／草稿副本已排除。":""));
   }catch(e){message($("status"),"無法處理："+e.message,true);}
-  finally{busy=false;$("analyze").disabled=false;$("reset").disabled=false;for(const id of ["recoveries","receipts","officials","coverage"])$(id).disabled=false;sync();}
+  finally{busy=false;$("analyze").disabled=false;$("reset").disabled=false;for(const id of ["recoveries","receipts","officials","coverage",...BANK_INPUT_IDS])$(id).disabled=false;sync();}
 }
 $("analyze").addEventListener("click",runAnalysis);
-$("reset").addEventListener("click",()=>{for(const id of ["recoveries","receipts","officials"])$(id).value="";$("coverage").checked=false;invalidate();});
-for(const id of ["recoveries","receipts","officials","coverage"])$(id).addEventListener("change",invalidate);
+$("reset").addEventListener("click",()=>{for(const id of ["recoveries","receipts","officials",...BANK_INPUT_IDS.slice(0,-1)])$(id).value="";$("bank-confirm").checked=false;$("coverage").checked=false;invalidate();});
+for(const id of ["recoveries","receipts","officials","coverage",...BANK_INPUT_IDS])$(id).addEventListener("change",invalidate);
 $("select-ready").addEventListener("click",()=>{reviewed.forEach((r,i)=>{if(r.status==="ready"&&r.eligible)selected.add(i);});$("confirm").checked=false;sync();});
 $("clear-selected").addEventListener("click",()=>{selected.clear();$("confirm").checked=false;sync();});
 $("confirm").addEventListener("change",sync);
@@ -355,6 +448,25 @@ function exportData(type){
   }catch(e){message($("export-status"),"無法匯出："+e.message,true);}
 }
 $("export-json").addEventListener("click",()=>exportData("json"));$("export-csv").addEventListener("click",()=>exportData("csv"));
+
+$("import-official").addEventListener("click",async()=>{
+  if(busy||!$("confirm").checked||!$("coverage").checked)return;
+  const rows=currentSelection();if(!rows.length)return;
+  if(!sessionToken()){message($("export-status"),"請先在本期首頁登入管理員，再回此頁。",true);return;}
+  if(!confirm("確認將 "+rows.length+" 筆救援考卷寫入 17 期正式系統？不會覆蓋既有成績。"))return;
+  busy=true;sync();for(const id of ["analyze","reset","recoveries","receipts","officials","coverage","confirm","select-ready","clear-selected",...BANK_INPUT_IDS])$(id).disabled=true;
+  const records=makeExport(rows).records,lines=[];
+  try{
+    for(const record of records){
+      try{
+        const result=await api({action:"adminImportRecoveredQuizCurrent",record});
+        if(!result.success||result.spreadsheetId!==SITE_ID||!["imported","pending","duplicate"].includes(result.status))throw Error(result.error||"後端尚未支援新版補登，請部署最新 GS");
+        lines.push(record.group+" "+record.name+" "+record.quizType+"："+result.message+(result.month?"（"+result.month+"）":""));
+      }catch(e){lines.push(record.group+" "+record.name+" "+record.quizType+"：未確認成功／"+e.message+"；可重新核對後重試");}
+      message($("export-status"),lines.join("\n"));
+    }
+  }finally{busy=false;for(const id of ["analyze","reset","recoveries","receipts","officials","coverage","confirm","select-ready","clear-selected",...BANK_INPUT_IDS])$(id).disabled=false;$("confirm").checked=false;sync();}
+});
 </script>
 </body>
 </html>
