@@ -1170,6 +1170,12 @@
                     </button>
                 </div>
             </div>
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3 text-xs text-slate-500">
+                <label class="flex items-center gap-2 font-bold text-slate-700 cursor-pointer">
+                    <input type="checkbox" id="attendance-live-enabled" checked onchange="attendanceLiveToggle()">自動同步出席
+                </label>
+                <span id="attendance-live-status" role="status" aria-live="polite">約每 30 秒同步一次</span>
+            </div>
             <div id="attendance-report-list" class="space-y-3 mb-10"></div>
 
             <div id="admin-homework-report-container"
@@ -1363,17 +1369,20 @@
             <h3 class="text-xl font-black mb-6 text-slate-800">手動調整出席</h3>
             <div id="proxy-target-display" class="bg-emerald-50 p-4 rounded-2xl text-emerald-700 font-bold mb-6"></div>
             <div class="space-y-4 font-bold">
-                <select id="proxy-status-select" class="w-full p-4 bg-slate-50 border rounded-2xl outline-none">
-                    <option value="正常出席">✅ 正常出席</option>
-                    <option value="晚到">⏳ 晚到</option>
-                    <option value="公假">🏛️ 公假</option>
-                    <option value="事假">📋 事假</option>
-                    <option value="病假">🏥 病假</option>
-                </select>
+                <input id="proxy-status-select" type="hidden" value="正常出席">
+                <div id="proxy-status-buttons" role="group" aria-label="選擇出席狀態" class="grid grid-cols-2 gap-2">
+                    <button type="button" data-proxy-status="正常出席" aria-pressed="true" onclick="proxySetStatus('正常出席')" class="col-span-2 p-3 rounded-xl border-2 bg-emerald-600 border-emerald-600 text-white font-bold transition-colors disabled:opacity-50">✓ 正常出席</button>
+                    <button type="button" data-proxy-status="晚到" aria-pressed="false" onclick="proxySetStatus('晚到')" class="p-3 rounded-xl border-2 border-slate-200 bg-white text-slate-700 font-bold transition-colors disabled:opacity-50">晚到</button>
+                    <button type="button" data-proxy-status="公假" aria-pressed="false" onclick="proxySetStatus('公假')" class="p-3 rounded-xl border-2 border-slate-200 bg-white text-slate-700 font-bold transition-colors disabled:opacity-50">公假</button>
+                    <button type="button" data-proxy-status="事假" aria-pressed="false" onclick="proxySetStatus('事假')" class="p-3 rounded-xl border-2 border-slate-200 bg-white text-slate-700 font-bold transition-colors disabled:opacity-50">事假</button>
+                    <button type="button" data-proxy-status="病假" aria-pressed="false" onclick="proxySetStatus('病假')" class="p-3 rounded-xl border-2 border-slate-200 bg-white text-slate-700 font-bold transition-colors disabled:opacity-50">病假</button>
+                </div>
                 <textarea id="proxy-reason-input" placeholder="原因備註 (選填)..."
                     class="w-full p-4 bg-slate-50 border rounded-2xl h-24 outline-none focus:ring-2 focus:ring-emerald-500"></textarea>
                 <button id="proxy-submit-btn" onclick="submitProxySignIn()"
-                    class="w-full py-4 btn-primary rounded-2xl font-black shadow-lg">更新紀錄</button>
+                    class="w-full py-4 btn-primary rounded-2xl font-black shadow-lg">確認點名</button>
+                <button type="button" id="proxy-cancel-btn" onclick="closeProxyModal()" class="w-full py-3 rounded-xl border border-slate-200 text-slate-500 font-bold disabled:opacity-50">取消</button>
+                <p id="proxy-submit-status" class="text-xs text-slate-500 text-center" role="status" aria-live="polite">確認點名後才會寫入出席紀錄。</p>
             </div>
         </div>
     </div>
@@ -1718,7 +1727,8 @@
             }
             if (viewName === 'quiz' && currentUser) loadQuizConfigs();
             if (viewName === 'results' && currentUser) loadHistoryData();
-            if (viewName === 'admin' && currentUser) { loadAdminDashboard(true); v3InitUsersPanel(); }
+            if (viewName === 'admin' && currentUser) { loadAdminDashboard(true); v3InitUsersPanel(); attendanceLiveSchedule(); }
+            else {attendanceLiveStop();attendanceAfterSaveStop();}
             if (viewName === 'questions' && currentUser) loadQuestionsView();
             if (viewName === 'img-transfer') setupImgTransfer();
             if (viewName === 'homework') {
@@ -2047,14 +2057,13 @@
             document.getElementById('quiz-save-btn').textContent=v3IsAdmin()?'儲存系統設定':'儲存測驗時段';
             const isLeader = ['LEADER', '組長'].some(x => r.includes(x.toUpperCase()));
 
+            const attendanceTicket=attendanceBeginRead();
             try {
                 if (force || Object.keys(teamsData).length === 0) {
                     await fetchTeamsData(force);
                 }
 
-                const attendanceUrl = force
-                    ? `${APPS_SCRIPT_URL}?action=getAttendanceReport&role=${encodeURIComponent(currentUser.role)}&group=${encodeURIComponent(currentUser.group)}&_t=${Date.now()}`
-                    : `${APPS_SCRIPT_URL}?action=getAttendanceReport&role=${encodeURIComponent(currentUser.role)}&group=${encodeURIComponent(currentUser.group)}`;
+                const attendanceUrl=attendanceReportUrl(force);
 
                 const hwConfigUrl = force ? `${APPS_SCRIPT_URL}?action=getHomeworkConfig&force=1` : `${APPS_SCRIPT_URL}?action=getHomeworkConfig`;
                 const [attendanceRes, homeworkConfigRes] = await Promise.all([
@@ -2065,12 +2074,8 @@
                 const attendanceResult = await attendanceRes.json();
                 const homeworkConfigResult = await homeworkConfigRes.json();
 
-                if (!attendanceResult.success) {
-                    console.error("Attendance API Error:", attendanceResult);
-                    toast("讀取點名紀錄失敗: " + (attendanceResult.error || "未知錯誤"), true);
-                }
-
-                if(attendanceResult.success&&Array.isArray(attendanceResult.data))cachedSignedUsers=attendanceResult.data;
+                if(!attendanceRes.ok||!attendanceResult.success||!Array.isArray(attendanceResult.data))throw Error(attendanceResult.error||'讀取點名紀錄失敗');
+                attendanceAcceptRead(attendanceTicket,attendanceResult.data);
 
                 const filterContainer = document.getElementById('admin-group-filter-container');
                 const filterSelect = document.getElementById('admin-group-filter');
@@ -2114,19 +2119,22 @@
                     loadHomeworkReport();
                 }
             } catch (e) {
+                attendanceReadFailure(attendanceTicket);
                 console.error("Dashboard Load Error:", e);
                 toast("管理資料連線失敗: " + e.message, true);
+            } finally {
+                attendanceEndRead();
             }
         }
 
-        function applyFilters() {
+        function applyFilters(refreshHomework=true) {
             const list = document.getElementById('attendance-report-list');
             const r = (currentUser.role || '').toUpperCase();
             const isLeader = ['LEADER', '組長'].some(x => r.includes(x.toUpperCase()));
             const gVal = isLeader ? currentUser.group : (document.getElementById('admin-group-filter')?.value || '');
 
-            // 當切換組別篩選時，若已選取作業主題，也同步刷新作業報告呈現之組別
-            if (document.getElementById('admin-homework-topic')?.value) {
+            // 自動點名同步不重繪作業區，避免干擾管理操作。
+            if (refreshHomework&&document.getElementById('admin-homework-topic')?.value) {
                 renderHomeworkReport();
             }
 
@@ -2155,12 +2163,12 @@
                     const cleanGroup = (gn || '').toString().trim();
                     const sign = cachedSignedUsers.slice().reverse().find(s => (s.group || '').toString().trim() === cleanGroup && (s.name || '').toString().trim() === cleanName);
                     let dot = 'dot-missing', tCol = 'text-slate-300', txt = ''; // 預設未簽到不顯示文字
-                    if (sign && sign.time) {
+                    if (sign && (sign.time||sign.signedIn===true||PROXY_STATUS_VALUES.includes(String(sign.note||'').trim()))) {
                         const n = sign.note || '';
-                        if (n.includes('晚到')) { dot = 'dot-late'; tCol = 'text-amber-500'; txt = `⏳ ${sign.time}`; }
+                        if (n.includes('晚到')) { dot = 'dot-late'; tCol = 'text-amber-500'; txt = `⏳ ${sign.time||'晚到'}`; }
                         else if (n.includes('公假')) { dot = 'dot-official'; tCol = 'text-blue-500'; txt = `🏛️ ${n}`; }
                         else if (n.includes('假')) { dot = 'dot-leave'; tCol = 'text-orange-500'; txt = `📋 ${n}`; }
-                        else { dot = 'dot-signed'; tCol = 'text-emerald-600'; txt = `✅ ${sign.time}`; }
+                        else { dot = 'dot-signed'; tCol = 'text-emerald-600'; txt = `✅ ${sign.time||'正常出席'}`; }
                     }
                     const pts = (sign && sign.pts !== undefined) ? sign.pts : 0;
                     const totalPts = (sign && sign.totalPts !== undefined) ? sign.totalPts : pts;
@@ -2423,20 +2431,114 @@
             }
         }
 
-        async function reloadAttendanceWithBonus(sheetName) {
-            if (!currentUser) return;
-            try {
-                const url = `${APPS_SCRIPT_URL}?action=getAttendanceReport&role=${encodeURIComponent(currentUser.role)}&group=${encodeURIComponent(currentUser.group)}&bonusSheetName=${encodeURIComponent(sheetName)}`;
-                const res = await fetch(url);
-                const r = await res.json();
-                if (r.success) {
-                    cachedSignedUsers = r.data || [];
-                    applyFilters(); // 重新渲染名單
-                }
-            } catch (e) {
-                console.error("Failed to reload attendance with bonus sheet", e);
-            }
+        // 僅在可見的管理頁面定期讀取出席報表；別的畫面、背景及點名期間不做輪詢。
+        let attendanceReadSerial=0,attendanceReadPending=0,attendanceLiveTimer=null,attendanceAfterSaveTimer=null,attendanceLiveFailures=0,attendanceLastSync=0;
+        function attendanceIdentity(){
+            return currentUser?JSON.stringify([currentUser.group,currentUser.name,currentUser.role,currentUser.token||'']):'';
         }
+        function attendanceBeginRead(){
+            attendanceReadPending++;
+            return {serial:++attendanceReadSerial,identity:attendanceIdentity()};
+        }
+        function attendanceEndRead(){attendanceReadPending=Math.max(0,attendanceReadPending-1);}
+        function attendanceReadCurrent(ticket){
+            return !!ticket.identity&&ticket.identity===attendanceIdentity()&&ticket.serial===attendanceReadSerial;
+        }
+        function attendanceSyncLabel(message=''){
+            const label=document.getElementById('attendance-live-status');
+            if(!label)return;
+            const enabled=!!document.getElementById('attendance-live-enabled')?.checked;
+            const time=attendanceLastSync?new Date(attendanceLastSync).toLocaleTimeString('zh-TW',{hour12:false}):'';
+            const state=message||(enabled?'自動同步開啟（約 30 秒）':'自動同步已關閉');
+            const next=state+(time?'｜上次同步 '+time:'');
+            if(label.textContent!==next)label.textContent=next;
+        }
+        function attendanceAcceptRead(ticket,rows){
+            if(!attendanceReadCurrent(ticket))return false;
+            cachedSignedUsers=rows;
+            attendanceLastSync=Date.now();
+            attendanceLiveFailures=0;
+            attendanceSyncLabel();
+            return true;
+        }
+        function attendanceReadFailure(ticket){
+            if(!attendanceReadCurrent(ticket))return;
+            attendanceLiveFailures=Math.min(attendanceLiveFailures+1,3);
+            attendanceSyncLabel('同步未成功，保留上次資料');
+        }
+        function attendanceReportUrl(force=false,sheetName){
+            const selected=quizCanManage()?(sheetName??document.getElementById('bonus-sheet-select')?.value??''):'';
+            const params=new URLSearchParams({action:'getAttendanceReport',role:currentUser.role,group:currentUser.group,bonusSheetName:selected});
+            if(force)params.set('_t',String(Date.now()));
+            return APPS_SCRIPT_URL+'?'+params.toString();
+        }
+        async function reloadAttendanceWithBonus(sheetName,strict=false,quiet=false){
+            if(!currentUser||!bonusCanView())return false;
+            const ticket=attendanceBeginRead();
+            try {
+                const res=await fetch(attendanceReportUrl(true,sheetName));
+                const r=await res.json();
+                if(!res.ok||!r.success||!Array.isArray(r.data))throw Error(r.error||'無法讀取最新出席資料');
+                if(!attendanceReadCurrent(ticket))return false;
+                const changed=!quiet||JSON.stringify(cachedSignedUsers)!==JSON.stringify(r.data);
+                if(attendanceAcceptRead(ticket,r.data)&&changed)applyFilters(!quiet);
+                return true;
+            } catch(e) {
+                attendanceReadFailure(ticket);
+                console.error('Failed to reload attendance report',e);
+                if(strict)throw e;
+                return false;
+            } finally {attendanceEndRead();}
+        }
+        function attendanceOnAdminView(){
+            const view=document.getElementById('view-admin');
+            return !!currentUser&&!!view&&bonusCanView()&&!view.classList.contains('hidden-view');
+        }
+        function attendanceAutoEnabled(){
+            return attendanceOnAdminView()&&!document.hidden&&!!document.getElementById('attendance-live-enabled')?.checked;
+        }
+        function attendanceLiveStop(){
+            if(attendanceLiveTimer!==null)clearTimeout(attendanceLiveTimer);
+            attendanceLiveTimer=null;
+        }
+        function attendanceLiveSchedule(delay){
+            attendanceLiveStop();
+            if(!attendanceAutoEnabled())return;
+            const interval=delay??Math.min(120000,28000*Math.pow(2,attendanceLiveFailures))+Math.floor(Math.random()*5000);
+            attendanceLiveTimer=setTimeout(async()=>{
+                attendanceLiveTimer=null;
+                if(!attendanceAutoEnabled())return;
+                if(proxyUpdating||proxyTarget||attendanceReadPending>0||attendanceAfterSaveTimer!==null){attendanceLiveSchedule(5000);return;}
+                await reloadAttendanceWithBonus(undefined,false,true);
+                if(attendanceLiveTimer===null)attendanceLiveSchedule();
+            },interval);
+        }
+        function attendanceAfterSaveStop(){
+            if(attendanceAfterSaveTimer!==null)clearTimeout(attendanceAfterSaveTimer);
+            attendanceAfterSaveTimer=null;
+        }
+        function attendanceAfterSaveSchedule(delay=1200){
+            attendanceAfterSaveStop();
+            attendanceLiveStop();
+            if(!attendanceOnAdminView()||document.hidden)return;
+            // 連續點名時合併報表請求，不用每點一人就重新掃描完整試算表。
+            attendanceAfterSaveTimer=setTimeout(async()=>{
+                attendanceAfterSaveTimer=null;
+                if(!attendanceOnAdminView()||document.hidden)return;
+                if(proxyUpdating||proxyTarget||attendanceReadPending>0){attendanceAfterSaveSchedule(2000);return;}
+                await reloadAttendanceWithBonus(undefined,false,true);
+                if(attendanceAfterSaveTimer===null&&attendanceLiveTimer===null)attendanceLiveSchedule();
+            },delay);
+        }
+        function attendanceLiveToggle(){
+            attendanceSyncLabel();
+            if(attendanceAutoEnabled())attendanceLiveSchedule(1000+Math.floor(Math.random()*1500));
+            else attendanceLiveStop();
+        }
+        document.addEventListener('visibilitychange',()=>{
+            if(document.hidden){attendanceLiveStop();attendanceAfterSaveStop();}
+            else if(attendanceAutoEnabled())attendanceLiveSchedule(Date.now()-attendanceLastSync>30000?1000+Math.floor(Math.random()*2000):undefined);
+        });
 
         function renderHomeworkReport() {
             const topic = document.getElementById('admin-homework-topic')?.value;
@@ -3309,7 +3411,36 @@
             }; reader.readAsDataURL(file);
         }
 
+        const PROXY_STATUS_VALUES=['正常出席','晚到','公假','事假','病假'];
         let proxyUpdating=false;
+        function proxySetStatus(value,force=false){
+            if((proxyUpdating&&!force)||!PROXY_STATUS_VALUES.includes(value))return;
+            document.getElementById('proxy-status-select').value=value;
+            document.querySelectorAll('#proxy-status-buttons [data-proxy-status]').forEach(button=>{
+                const active=button.dataset.proxyStatus===value;
+                button.setAttribute('aria-pressed',String(active));
+                button.textContent=(active?'✓ ':'')+button.dataset.proxyStatus;
+                button.classList.toggle('bg-emerald-600',active);
+                button.classList.toggle('border-emerald-600',active);
+                button.classList.toggle('text-white',active);
+                button.classList.toggle('bg-white',!active);
+                button.classList.toggle('border-slate-200',!active);
+                button.classList.toggle('text-slate-700',!active);
+            });
+        }
+        function proxySetBusy(busy){
+            document.querySelectorAll('#proxy-status-buttons button').forEach(button=>button.disabled=busy);
+            document.getElementById('proxy-reason-input').disabled=busy;
+            document.getElementById('proxy-cancel-btn').disabled=busy;
+            document.getElementById('proxy-submit-btn').disabled=busy;
+            document.getElementById('proxy-submit-btn').textContent=busy?'正在確認點名…':'確認點名';
+        }
+        function proxyShowMessage(message,isError=false){
+            const el=document.getElementById('proxy-submit-status');
+            el.textContent=message;
+            el.classList.toggle('text-rose-600',isError);
+            el.classList.toggle('text-slate-500',!isError);
+        }
         function proxyMemberMatches(row,g,n) {
             return String(row?.group||'').trim()===String(g||'').trim()&&String(row?.name||'').trim()===String(n||'').trim();
         }
@@ -3319,9 +3450,9 @@
             return null;
         }
         function resetProxyForm() {
-            const status=document.getElementById('proxy-status-select');
-            status.selectedIndex=0;
+            proxySetStatus('正常出席',true);
             document.getElementById('proxy-reason-input').value='';
+            proxyShowMessage('確認點名後才會寫入出席紀錄。');
         }
         function openProxyModal(g,n) {
             if(proxyUpdating)return;
@@ -3331,9 +3462,9 @@
             const existing=proxyLatestAttendance(g,n);
             const status=document.getElementById('proxy-status-select');
             const note=String(existing?.note||'').trim();
-            const valid=[...status.options].some(o=>o.value===note);
+            const valid=PROXY_STATUS_VALUES.includes(note);
             const signed=!!(existing?.time||existing?.signedIn===true||valid);
-            if(signed&&valid)status.value=note;
+            if(signed&&valid)proxySetStatus(note,true);
             if(signed)document.getElementById('proxy-reason-input').value=String(existing?.reason??'');
             document.getElementById('proxy-target-display').innerText=g+' - '+n+(signed?'｜目前：'+(note||status.value)+(existing?.time?' '+existing.time:''):'｜尚未簽到');
             document.getElementById('proxy-sign-modal').style.display='flex';
@@ -3352,14 +3483,17 @@
             const i=cachedSignedUsers.findLastIndex?cachedSignedUsers.findLastIndex(row=>proxyMemberMatches(row,target.group,target.name)):cachedSignedUsers.map(row=>proxyMemberMatches(row,target.group,target.name)).lastIndexOf(true);
             if(i>=0)cachedSignedUsers[i]=record;else cachedSignedUsers.push(record);
         }
-        async function submitProxySignIn() {
+        async function submitProxySignIn(){
             if(proxyUpdating||!proxyTarget||!currentUser)return;
-            const btn=document.getElementById('proxy-submit-btn');
             const target={...proxyTarget};
             const status=document.getElementById('proxy-status-select').value;
             const reason=document.getElementById('proxy-reason-input').value;
-            const oldText=btn.textContent;
-            proxyUpdating=true;btn.disabled=true;btn.textContent='正在更新紀錄…';
+            if(!PROXY_STATUS_VALUES.includes(status))return proxyShowMessage('請選擇有效的出席狀態。',true);
+            const owner=attendanceIdentity();
+            proxyUpdating=true;
+            ++attendanceReadSerial; // 已開始寫入，之前的報表不得覆蓋本次點名。
+            proxySetBusy(true);
+            proxyShowMessage('正在確認寫入出席紀錄…');
             toast('正在更新出席紀錄…',false,true);
             let saved=false;
             try {
@@ -3367,22 +3501,29 @@
                 const result=await res.json();
                 if(!res.ok||!result.success)throw Error(result.error||result.message||'後端未確認更新成功');
                 saved=true;
+                ++attendanceReadSerial;
+                if(owner!==attendanceIdentity())return;
                 proxyRememberSaved(target,status,reason,result);
                 closeProxyModal(true);
-                applyFilters();
-                await loadAdminDashboard(true);
-                toast(result.unchanged===true?'出席狀態與備註未變更。':result.appended===true?'已新增出席更正紀錄！':'出席紀錄已儲存！');
-            } catch(e) {
-                if(saved) {
+                applyFilters(false);
+                toast(result.unchanged===true?'出席狀態與備註未變更。':'點名成功！');
+            } catch(e){
+                if(saved){
                     closeProxyModal(true);
-                    toast('出席已儲存，但報表同步失敗。請重新同步最新出席紀錄。',true);
-                } else {
+                    toast('點名已成功，畫面更新異常，請重新同步最新出席紀錄。',true);
+                }else{
                     const message=e.message||String(e);
                     const hint=message.includes('已有簽到紀錄')?'；若要更正既有紀錄，請確認 Apps Script 已重新部署最新版。':'';
+                    proxyShowMessage('尚未確認儲存：'+message+hint,true);
                     toast('更新出席失敗：'+quizEscape(message+hint),true);
                 }
             } finally {
-                proxyUpdating=false;btn.disabled=false;btn.textContent=oldText;
+                proxyUpdating=false;
+                proxySetBusy(false);
+                // 確認後先呈現更新；後續同步不阻塞組長點下一位。
+                if(saved&&owner===attendanceIdentity()&&attendanceOnAdminView()){
+                    attendanceAfterSaveSchedule();
+                }
             }
         }
 
