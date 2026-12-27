@@ -110,6 +110,7 @@
             margin-left: 6px;
             font-weight: 800;
             text-transform: uppercase;
+            display:inline-block;max-width:155px;white-space:normal;line-height:1.35;
         }
 
         .role-admin {
@@ -592,6 +593,21 @@
         .quiz-overview button{min-height:44px;border:1px solid #e1e8e7;border-radius:13px;background:#f8faf9;font-weight:800;color:#6d8080}
         .quiz-overview button.answered{background:#dff6ea;color:#1e826e;border-color:#b5e5d4}
         .quiz-overview button.current{outline:2px solid #4aaa93;outline-offset:1px}
+        .quiz-overview button.corrected{background:#fff0d5;color:#96510d;border-color:#eead58;box-shadow:inset 0 -3px #e9a34a}
+        .quiz-correction-ticker{position:sticky;top:var(--quiz-sticky-top,68px);z-index:35;margin:0 0 14px;display:flex;align-items:center;gap:7px;background:#fff4df;color:#825018;border:1px solid #efcc8e;border-radius:14px;padding:8px 10px;box-shadow:0 6px 16px rgba(130,80,24,.12)}
+        .quiz-correction-ticker.hidden{display:none!important}
+        .quiz-correction-ticker .ticker-label{font-size:11px;font-weight:900;flex:none;white-space:nowrap}
+        .quiz-ticker-message{display:block;min-width:0;flex:1;overflow:hidden;text-align:left;min-height:35px;font-size:13px;font-weight:800;line-height:1.5;padding:3px 0}
+        .quiz-ticker-message span{display:inline-block;white-space:nowrap}
+        .quiz-ticker-message.scrolling span{animation:quizTickerScroll 12s ease-in-out infinite}
+        .quiz-ticker-message:hover span,.quiz-ticker-message:focus span{animation-play-state:paused}
+        .quiz-ticker-arrow{width:28px;height:36px;flex:0 0 28px;border:1px solid #eed19c;border-radius:8px;font-weight:900;background:#fff9ee}
+        .quiz-ticker-arrow:disabled{opacity:.4}
+        @keyframes quizTickerScroll{0%,18%{transform:translateX(0)}75%,88%{transform:translateX(var(--ticker-overflow,0px))}100%{transform:translateX(0)}}
+        @media(prefers-reduced-motion:reduce){.quiz-ticker-message span{animation:none!important;white-space:normal}}
+        .quiz-correction-note{margin:8px 0;color:#96510d;font-weight:800;font-size:12px}
+        [data-quiz-photo]:empty{display:none}
+        .quiz-photo-error{font-size:13px;color:#a65b16;padding:10px;background:#fff4df;border-radius:10px}
         .quiz-page-card{background:#fbfcff;border:1px solid #edf0f4;border-radius:24px;padding:clamp(20px,4vw,32px);margin:20px 0}
         .quiz-page-card.hidden,.quiz-review-panel.hidden,.quiz-overview.hidden,#quiz-question-panel.hidden{display:none!important}
         .quiz-page-meta{font-size:12px;font-weight:800;color:#7b8c9d;margin-bottom:18px}
@@ -636,7 +652,10 @@
     </header>
     <div id="app-version-bar" class="max-w-2xl mx-auto flex items-center justify-between gap-2 px-4 pt-2 text-xs text-slate-500">
         <span id="app-version-status" aria-live="polite">準備檢查網頁版本</span>
-        <button type="button" onclick="appVersionManualUpdate()" class="shrink-0 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-emerald-700 font-bold">更新網頁</button>
+        <div class="flex shrink-0 gap-2">
+            <button type="button" id="nav-password-reset" onclick="v3OpenResetModal()" class="hidden px-3 py-1.5 rounded-lg border border-amber-200 bg-amber-50 text-amber-800 font-bold">重設密碼</button>
+            <button type="button" onclick="appVersionManualUpdate()" class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-emerald-700 font-bold">更新網頁</button>
+        </div>
     </div>
 
     <main class="container mx-auto max-w-2xl p-4">
@@ -1107,7 +1126,28 @@
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
                         <label class="text-sm font-bold">組別<input id="v3-edit-group" maxlength="80" class="block w-full mt-1 p-3 border rounded-xl"></label>
                         <label class="text-sm font-bold">姓名<input id="v3-edit-name" maxlength="80" class="block w-full mt-1 p-3 border rounded-xl"></label>
-                        <label class="text-sm font-bold">身分權限<select id="v3-edit-role" class="block w-full mt-1 p-3 border rounded-xl"><option value="學員">學員</option><option value="LEADER">組長</option><option value="TEACHER">老師</option><option value="發布員">發布員</option><option value="ADMIN">管理員</option></select></label>
+                        <fieldset class="md:col-span-2 border border-slate-200 rounded-xl p-3 bg-white">
+                            <legend class="px-1 text-sm font-bold">主要角色（單選）</legend>
+                            <div id="v3-edit-roles" class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-sm">
+                                <label class="flex items-center gap-2 p-3 border rounded-lg cursor-pointer"><input type="radio" name="v3-primary-role" value="學員" data-v3-role onchange="v3SyncRoleForm()">組員／學員</label>
+                                <label class="flex items-center gap-2 p-3 border rounded-lg cursor-pointer"><input type="radio" name="v3-primary-role" value="LEADER" data-v3-role onchange="v3SyncRoleForm()">組長</label>
+                                <label class="flex items-center gap-2 p-3 border rounded-lg cursor-pointer"><input type="radio" name="v3-primary-role" value="TEACHER" data-v3-role onchange="v3SyncRoleForm()">老師</label>
+                                <label class="flex items-center gap-2 p-3 border rounded-lg cursor-pointer"><input type="radio" name="v3-primary-role" value="ADMIN" data-v3-role onchange="v3SyncRoleForm()">管理員</label>
+                            </div>
+                            <div class="mt-3 pt-3 border-t border-slate-100">
+                                <label class="flex items-center gap-2 text-sm font-bold cursor-pointer">
+                                    <input type="checkbox" id="v3-edit-publisher" value="發布員" onchange="v3PublishExtra=this.checked">額外公告發布權限
+                                </label>
+                                <p id="v3-publish-hint" class="mt-1 text-xs text-slate-500" aria-live="polite">組員或組長可額外取得公告發布權限。</p>
+                            </div>
+                            <div class="mt-3 pt-3 border-t border-slate-100">
+                                <label class="flex items-center gap-2 text-sm font-bold cursor-pointer">
+                                    <input type="checkbox" id="v3-edit-password-reset" value="重設密碼" onchange="v3ResetExtra=this.checked">額外重設密碼權限
+                                </label>
+                                <p id="v3-reset-hint" class="mt-1 text-xs text-slate-500" aria-live="polite">可重設所有非管理員的既有帳號密碼，不可修改使用者權限。</p>
+                            </div>
+                            <p id="v3-role-hint" class="hidden mt-2 text-xs text-amber-700" aria-live="polite"></p>
+                        </fieldset>
                         <label id="v3-new-password-label" class="text-sm font-bold">初始密碼（選填，空白則由使用者註冊）<input id="v3-edit-password" type="password" autocomplete="new-password" minlength="8" class="block w-full mt-1 p-3 border rounded-xl"></label>
                     </div>
                     <p class="text-xs text-slate-500 mt-2">修改姓名或組別後，舊的登入識別將失效；既有歷史紀錄不會自動改名。</p>
@@ -1245,6 +1285,29 @@
                 <button onclick="saveUnifiedQuizSettings()" id="quiz-save-btn"
                     class="w-full py-4 btn-primary rounded-2xl font-black shadow-lg">儲存系統設定</button>
             </div>
+            <div id="quiz-regrade-panel" class="hidden glass-card rounded-3xl border p-5 mb-10">
+                <div class="flex items-center justify-between gap-2">
+                    <div><h3 class="font-black text-lg text-slate-800">考卷重新判讀</h3><p class="text-xs text-slate-500 mt-1">按月份使用最新題庫重算既有成績，先預覽再確認。</p></div>
+                    <button type="button" onclick="regradeToggle()" id="regrade-toggle" class="btn-primary rounded-xl px-4 py-2 text-sm font-bold">展開</button>
+                </div>
+                <div id="regrade-content" class="hidden mt-4 space-y-4">
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <label class="text-sm font-bold">結果月份<select id="regrade-month" class="w-full p-3 border rounded-xl bg-white mt-1" onchange="regradeMonthChanged()"></select></label>
+                        <label class="text-sm font-bold">測驗梯次<select id="regrade-round" class="w-full p-3 border rounded-xl bg-white mt-1" onchange="regradeInvalidate()"><option value="">全部梯次</option></select></label>
+                        <label class="text-sm font-bold">科目<select id="regrade-subject" class="w-full p-3 border rounded-xl bg-white mt-1" onchange="regradeInvalidate()"><option value="">全部科目</option></select></label>
+                    </div>
+                    <button type="button" onclick="regradePreview()" id="regrade-preview" class="btn-primary rounded-xl px-4 py-3 text-sm font-bold">預覽重新判讀</button>
+                    <div id="regrade-status" role="status" class="whitespace-pre-wrap text-sm text-slate-600"></div>
+                    <div id="regrade-result" class="hidden space-y-3">
+                        <div id="regrade-totals" class="text-sm font-bold"></div>
+                        <p class="text-xs text-amber-700">請確認所選梯次均適用目前題庫。缺原始收件、題目或選項內容不同的考卷不會自動修改。</p>
+                        <div class="flex gap-2 items-center"><button type="button" onclick="regradeSelectAll(true)" class="border rounded-xl px-3 py-2 text-sm font-bold">全選可更新</button><button type="button" onclick="regradeSelectAll(false)" class="border rounded-xl px-3 py-2 text-sm font-bold">取消全選</button><span id="regrade-count" class="text-xs text-slate-500 ml-auto"></span></div>
+                        <div class="overflow-x-auto border rounded-xl"><table class="w-full text-sm text-left" style="min-width:660px"><thead class="bg-slate-50"><tr><th class="p-2">確認</th><th class="p-2">組別／姓名</th><th class="p-2">科目／梯次</th><th class="p-2">原分</th><th class="p-2">新分</th><th class="p-2">差異</th><th class="p-2">狀態</th></tr></thead><tbody id="regrade-rows"></tbody></table></div>
+                        <label class="flex items-start gap-2 text-sm font-bold"><input type="checkbox" id="regrade-confirm" onchange="regradeSync()" class="mt-1">我已確認所選考卷皆適用最新題庫，同意更新既有正式分數及答題明細（保留原始收件）。</label>
+                        <button type="button" id="regrade-apply" onclick="regradeApply()" disabled class="btn-primary rounded-xl px-4 py-3 text-sm font-bold disabled:opacity-40">確認更新正式成績</button>
+                    </div>
+                </div>
+            </div>
         </section>
     </main>
 
@@ -1369,6 +1432,26 @@
         </div>
     </div>
 
+    <div id="v3-password-reset-modal" class="modal !z-[2500]" onclick="v3CloseResetModal()">
+        <div class="modal-content !max-w-md" onclick="event.stopPropagation()">
+            <h3 class="text-xl font-black mb-4 text-slate-800">重設密碼</h3>
+            <p id="v3-reset-scope" class="text-sm text-slate-500 mb-3"></p>
+            <div class="space-y-3">
+                <label class="block text-sm font-bold">搜尋組別或姓名<input id="v3-reset-search" type="search" oninput="v3RenderResetUsers()" placeholder="輸入組別或姓名" class="block w-full mt-1 p-3 border rounded-xl"></label>
+                <label class="block text-sm font-bold">選擇帳號<select id="v3-reset-account" onchange="v3SelectResetUser()" class="block w-full mt-1 p-3 border rounded-xl"><option value="">請選擇帳號</option></select></label>
+                <p id="v3-reset-target-hint" class="text-xs text-amber-700" aria-live="polite"></p>
+                <form id="v3-reset-form" onsubmit="event.preventDefault();v3SubmitResetPassword()" class="space-y-3">
+                    <label class="block text-sm font-bold">新密碼<input id="v3-reset-password" type="password" autocomplete="new-password" required minlength="8" maxlength="128" placeholder="8 至 128 個字元" class="block w-full mt-1 p-3 border rounded-xl"></label>
+                    <label class="block text-sm font-bold">再次輸入新密碼<input id="v3-reset-confirm-password" type="password" autocomplete="new-password" required minlength="8" maxlength="128" class="block w-full mt-1 p-3 border rounded-xl"></label>
+                    <p class="text-xs text-slate-500">重設後原登入憑證將失效；不會變更原角色、LINE 綁定或正式成績。請避免在學員考試期間重設。</p>
+                    <p id="v3-reset-status" class="text-xs text-slate-500" role="status" aria-live="polite"></p>
+                    <button id="v3-reset-submit" type="submit" disabled class="w-full py-3 btn-primary rounded-xl font-bold disabled:opacity-40">確認重設密碼</button>
+                    <button id="v3-reset-cancel" type="button" onclick="v3CloseResetModal()" class="w-full py-3 border rounded-xl text-slate-600 font-bold disabled:opacity-40">取消</button>
+                </form>
+            </div>
+        </div>
+    </div>
+
     <div id="proxy-sign-modal" class="modal" onclick="closeProxyModal()">
         <div class="modal-content !max-w-md" onclick="event.stopPropagation()">
             <h3 class="text-xl font-black mb-6 text-slate-800">手動調整出席</h3>
@@ -1382,8 +1465,9 @@
                     <button type="button" data-proxy-status="事假" aria-pressed="false" onclick="proxySetStatus('事假')" class="p-3 rounded-xl border-2 border-slate-200 bg-white text-slate-700 font-bold transition-colors disabled:opacity-50">事假</button>
                     <button type="button" data-proxy-status="病假" aria-pressed="false" onclick="proxySetStatus('病假')" class="p-3 rounded-xl border-2 border-slate-200 bg-white text-slate-700 font-bold transition-colors disabled:opacity-50">病假</button>
                 </div>
-                <textarea id="proxy-reason-input" placeholder="原因備註 (選填)..."
+                <textarea id="proxy-reason-input" maxlength="1000" placeholder="原因備註 (選填)..."
                     class="w-full p-4 bg-slate-50 border rounded-2xl h-24 outline-none focus:ring-2 focus:ring-emerald-500"></textarea>
+                <p class="text-xs text-slate-500 font-medium">更正出席會新增一筆紀錄，保留原本的點名資料。</p>
                 <button id="proxy-submit-btn" onclick="submitProxySignIn()"
                     class="w-full py-4 btn-primary rounded-2xl font-black shadow-lg">確認點名</button>
                 <button type="button" id="proxy-cancel-btn" onclick="closeProxyModal()" class="w-full py-3 rounded-xl border border-slate-200 text-slate-500 font-bold disabled:opacity-50">取消</button>
@@ -1708,7 +1792,42 @@
             }
         }
 
+        // Exact multi-role aliases mirror GS; frontend visibility is not authorization.
+        function roleParse(value){
+            const aliases={ADMIN:'admin','管理員':'admin',TEACHER:'teacher','老師':'teacher','教師':'teacher',LEADER:'leader','組長':'leader',STUDENT:'student',MEMBER:'student','學員':'student','組員':'student',PUBLISHER:'publisher','發布員':'publisher','發佈員':'publisher',PASSWORD_RESET:'password_reset',RESET_PASSWORD:'password_reset','重設密碼':'password_reset','重設密碼權限':'password_reset'};
+            const parts=(Array.isArray(value)?value:[value]).flatMap(v=>String(v==null?'':v).split(/[,，、/／|｜+＋;；&＆\r\n]+/)).map(v=>v.trim().toUpperCase()).filter(Boolean);
+            const invalid=parts.filter(v=>!Object.prototype.hasOwnProperty.call(aliases,v));
+            const roles=['admin','teacher','leader','student','publisher','password_reset'].filter(k=>parts.some(v=>aliases[v]===k));
+            return {roles,invalid};
+        }
+        function rolesFor(value){const p=roleParse(value);if(p.invalid.length||!p.roles.length)return ['student'];return p.roles.length===1&&p.roles[0]==='password_reset'?['student','password_reset']:p.roles;}
+        function roleHas(...allowed){return !!currentUser&&rolesFor(currentUser.role).some(k=>allowed.includes(k));}
+        function roleLeaderOnly(){return roleHas('leader')&&!roleHas('admin','teacher');}
+        function roleLabel(value){
+            const names={admin:'管理員',teacher:'老師',leader:'組長',student:'組員',publisher:'發布員',password_reset:'重設密碼'};
+            return rolesFor(value).map(k=>names[k]).join('、');
+        }
+        function roleCanPublish(){return roleHas('admin','teacher','publisher');}
+        function roleCanResetPassword(){return roleHas('admin','password_reset');}
+        function roleApplyUI(){
+            const display=document.getElementById('display-role');
+            if(display){
+                display.textContent=roleLabel(currentUser?.role);
+                display.classList.remove('role-admin','role-teacher','role-leader');
+                for(const r of ['admin','teacher','leader'])if(roleHas(r)){display.classList.add('role-'+r);break;}
+            }
+            const set=(id,allow)=>document.getElementById(id)?.classList.toggle('hidden',!allow);
+            set('nav-admin',roleHas('admin','teacher','leader'));
+            set('nav-questions',roleHas('admin','teacher'));
+            set('add-announcement-btn',roleCanPublish());
+            set('nav-img-transfer',roleCanPublish());
+            set('admin-region-report-btn',roleHas('admin','teacher'));
+            set('nav-password-reset',roleCanResetPassword());
+        }
         function switchView(viewName) {
+            if(viewName==='admin'&&!roleHas('admin','teacher','leader'))return toast('沒有管理權限',true);
+            if(viewName==='questions'&&!roleHas('admin','teacher'))return toast('沒有題庫管理權限',true);
+            if(viewName==='img-transfer'&&!roleCanPublish())return toast('沒有圖傳權限',true);
             if(quizSubmitting && viewName!=='quiz' && quizLocked){toast('考卷提交中，請稍候',true);return;}
             document.querySelectorAll('section').forEach(v => v.classList.add('hidden-view'));
             const target = document.getElementById(`view-${viewName}`);
@@ -1736,7 +1855,7 @@
                 checkAttendance();
                 checkLocationPermission();
             }
-            if (viewName === 'quiz' && currentUser) loadQuizConfigs();
+            if (viewName === 'quiz' && currentUser) {loadQuizConfigs();quizLivePoll();}
             if (viewName === 'results' && currentUser) loadHistoryData();
             if (viewName === 'admin' && currentUser) { loadAdminDashboard(true); v3InitUsersPanel(); attendanceLiveSchedule(); }
             else {attendanceLiveStop();attendanceAfterSaveStop();}
@@ -1787,15 +1906,19 @@
                     teamsData = r.data;
                     localStorage.setItem('sh_teams_data', JSON.stringify(r.data));
                     renderTeamsDropdown();
-                } else if (!Object.keys(teamsData).length) {
+                    return true;
+                }
+                if (!Object.keys(teamsData).length) {
                     console.error("Fetch Teams Data Error:", r.error);
                     toast("無法取得組別資料，請確認後端已更新。", true);
                 }
+                return false;
             } catch (e) {
                 if (!Object.keys(teamsData).length) {
                     console.error("Fetch Teams Data Error:", e);
                     toast("連線異常，請確認網路或後端部署。", true);
                 }
+                return false;
             }
         }
 
@@ -1927,8 +2050,7 @@
         function renderAnnouncements() {
             const list = document.getElementById('announcement-list');
             if (!list) return;
-            const r = (currentUser?.role || '').toUpperCase();
-            const isStaff = ['ADMIN', '管理員', 'TEACHER', '老師', '發布員'].some(x => r.includes(x.toUpperCase()));
+            const isStaff = roleCanPublish();
             const filtered = cachedAnnouncements.filter(a => isStaff || a.visible !== 'N');
 
             list.innerHTML = filtered.length ? filtered.map((ann) => {
@@ -2048,8 +2170,8 @@
             const btn = document.getElementById('admin-sync-attendance-btn');
             if (btn) btn.disabled = true;
             try {
-                await fetchTeamsData(true);
-                await loadAdminDashboard(true);
+                const ok=await loadAdminDashboard(true);
+                if(!ok) throw Error('未能取得最新資料，請稍後重試');
                 if (showToast) toast("名單與出席資料已同步完成！");
             } catch (e) {
                 console.error("Sync attendance error:", e);
@@ -2060,18 +2182,19 @@
         }
 
         async function loadAdminDashboard(force = false) {
-            if (!currentUser) return;
-            const r = (currentUser.role || '').toUpperCase();
+            if (!currentUser) return false;
             const isAdminOrTeacher = quizCanManage();
             document.getElementById('quiz-config-container')?.classList.toggle('hidden',!isAdminOrTeacher);
             document.getElementById('quiz-drive-settings')?.classList.toggle('hidden',!v3IsAdmin());
+            document.getElementById('quiz-regrade-panel')?.classList.toggle('hidden',!v3IsAdmin());
             document.getElementById('quiz-save-btn').textContent=v3IsAdmin()?'儲存系統設定':'儲存測驗時段';
-            const isLeader = ['LEADER', '組長'].some(x => r.includes(x.toUpperCase()));
+            const isLeader = roleLeaderOnly();
 
             const attendanceTicket=attendanceBeginRead();
             try {
                 if (force || Object.keys(teamsData).length === 0) {
-                    await fetchTeamsData(force);
+                    const rosterOk=await fetchTeamsData(force);
+                    if(!rosterOk && (force||!Object.keys(teamsData).length)) throw Error('無法取得最新名單');
                 }
 
                 const attendanceUrl=attendanceReportUrl(force);
@@ -2085,7 +2208,10 @@
                 const attendanceResult = await attendanceRes.json();
                 const homeworkConfigResult = await homeworkConfigRes.json();
 
-                if(!attendanceRes.ok||!attendanceResult.success||!Array.isArray(attendanceResult.data))throw Error(attendanceResult.error||'讀取點名紀錄失敗');
+                if (!attendanceRes.ok || !attendanceResult.success || !Array.isArray(attendanceResult.data)) {
+                    throw Error(attendanceResult.error || '讀取點名紀錄失敗');
+                }
+
                 attendanceAcceptRead(attendanceTicket,attendanceResult.data);
 
                 const filterContainer = document.getElementById('admin-group-filter-container');
@@ -2093,6 +2219,8 @@
                 const homeworkReportSelect = document.getElementById('admin-homework-topic');
                 const createBonusSheetBtn = document.getElementById('admin-create-bonus-sheet');
 
+                filterContainer?.classList.toggle('hidden',!isAdminOrTeacher);
+                createBonusSheetBtn?.classList.toggle('hidden',!v3IsAdmin());
                 if (isAdminOrTeacher) {
                     filterContainer.classList.remove('hidden');
                     const currentSelected = filterSelect.value;
@@ -2104,13 +2232,10 @@
                             filterSelect.value = currentSelected;
                         }
                     }
-                    if (r.includes('ADMIN') || r.includes('管理員')) {
-                        createBonusSheetBtn?.classList.remove('hidden');
-                    }
                     document.getElementById('quiz-config-container').classList.remove('hidden');
                     loadQuizConfigs();
                     }
-                if (isAdminOrTeacher || isLeader) loadBonusStats(); // 載入加分統計
+                if (isAdminOrTeacher || isLeader) loadBonusStats(isAdminOrTeacher?(document.getElementById('bonus-sheet-select')?.value||''):''); // 保留當前加分表
 
                 if (homeworkConfigResult.success && homeworkReportSelect) {
                     const currentHwTopic = homeworkReportSelect.value;
@@ -2129,10 +2254,12 @@
                 if (homeworkReportSelect && homeworkReportSelect.value) {
                     loadHomeworkReport();
                 }
+                return true;
             } catch (e) {
                 attendanceReadFailure(attendanceTicket);
                 console.error("Dashboard Load Error:", e);
-                toast("管理資料連線失敗: " + e.message, true);
+                toast("管理資料連線失敗: " + quizEscape(e.message||String(e)), true);
+                return false;
             } finally {
                 attendanceEndRead();
             }
@@ -2140,8 +2267,7 @@
 
         function applyFilters(refreshHomework=true) {
             const list = document.getElementById('attendance-report-list');
-            const r = (currentUser.role || '').toUpperCase();
-            const isLeader = ['LEADER', '組長'].some(x => r.includes(x.toUpperCase()));
+            const isLeader = roleLeaderOnly();
             const gVal = isLeader ? currentUser.group : (document.getElementById('admin-group-filter')?.value || '');
 
             // 自動點名同步不重繪作業區，避免干擾管理操作。
@@ -2265,7 +2391,7 @@
         }
 
         let bonusChartInstance = null, bonusGroups=[], bonusSelected=[], bonusRequest=0;
-        function bonusCanView(){return quizCanManage()||['LEADER','組長'].includes(String(currentUser?.role||'').trim().toUpperCase());}
+        function bonusCanView(){return roleHas('admin','teacher','leader');}
         function bonusColor(g){
             const fixed=new Map(Object.entries({'第一組':'#86efac','第二組':'#f472b6','第三組':'#fbbf24','第四組':'#60a5fa','第五組':'#f87171','第六組':'#67e8f9','第七組':'#a78bfa','馬來西亞':'#fb923c'}));
             if(fixed.has(g))return fixed.get(g);
@@ -2560,8 +2686,7 @@
                 return;
             }
 
-            const r = (currentUser.role || '').toUpperCase();
-            const isLeader = ['LEADER', '組長'].some(x => r.includes(x.toUpperCase()));
+            const isLeader = roleLeaderOnly();
             const gVal = isLeader ? currentUser.group : (document.getElementById('admin-group-filter')?.value || 'ALL');
 
             let html = '';
@@ -3141,7 +3266,7 @@
             } catch (e) { toast('讀取測驗設定失敗：'+(e.message||e),true); }
         }
 
-        function quizCanManage() {return ['ADMIN','管理員','TEACHER','老師','教師'].includes(String(currentUser?.role||'').trim().toUpperCase());}
+        function quizCanManage() {return roleHas('admin','teacher');}
         let quizConfigBusy=false;
         function quizTaipeiMinute(date) {
             return new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Taipei',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(date);
@@ -3381,6 +3506,7 @@
         }
 
         function openAnnouncementModal(id) {
+            if(!roleCanPublish())return toast('沒有公告發布權限',true);
             const d = id ? cachedAnnouncements.find(a => a.id == id) : null;
             document.getElementById('announcement-modal').style.display = 'flex';
             document.getElementById('ann-id').value = d ? d.id : "";
@@ -3394,12 +3520,14 @@
         function closeAnnouncementModal() { document.getElementById('announcement-modal').style.display = 'none'; }
 
         async function submitAnnouncement() {
+            if(!roleCanPublish())return toast('沒有公告發布權限',true);
             const resData = []; document.querySelectorAll('.resource-row').forEach(row => { const l = row.querySelector('.res-label').value.trim(), u = row.querySelector('.res-url').value.trim(); if (l && u) resData.push({ label: l, url: u }); });
             const btn = document.getElementById('ann-submit-btn'); btn.disabled = true;
             try {
                 const res = await fetch(APPS_SCRIPT_URL, { method: 'POST', body: JSON.stringify({ action: 'updateAnnouncement', id: document.getElementById('ann-id').value, title: document.getElementById('ann-title').value, content: document.getElementById('ann-content').value, link: JSON.stringify(resData), visible: document.getElementById('ann-visible').value }) });
-                if ((await res.json()).success) { toast('完成'); closeAnnouncementModal(); loadAnnouncements(); }
-            } catch (e) { } finally { btn.disabled = false; }
+                const result=await res.json();if(!result.success)throw Error(result.error||'發布失敗');
+                toast('完成'); closeAnnouncementModal(); loadAnnouncements();
+            } catch (e) { toast(quizEscape(e.message||String(e)),true); } finally { btn.disabled = false; }
         }
 
         function addResourceRow(l = '', u = '') {
@@ -3508,7 +3636,7 @@
             toast('正在更新出席紀錄…',false,true);
             let saved=false;
             try {
-                const res=await fetch(APPS_SCRIPT_URL,{method:'POST',body:JSON.stringify({action:'signIn',group:target.group,name:target.name,leaveType:status,reason,admin:currentUser.name})});
+                const res=await fetch(APPS_SCRIPT_URL,{method:'POST',body:JSON.stringify({action:'signIn',group:target.group,name:target.name,leaveType:status,reason})});
                 const result=await res.json();
                 if(!res.ok||!result.success)throw Error(result.error||result.message||'後端未確認更新成功');
                 saved=true;
@@ -3555,14 +3683,19 @@
             } catch (err) { quizStarting=false;toast('無法開始測驗：' + (err.message || String(err)), true); return; }
             document.getElementById('quiz-init').classList.add('hidden'); document.getElementById('quiz-main').classList.remove('hidden');
             try {
-                const res = await fetch(`${APPS_SCRIPT_URL}?action=getQuizQuestions&quizType=${encodeURIComponent(type)}`);
+                const res = await fetch(`${APPS_SCRIPT_URL}?action=getQuizQuestions&quizType=${encodeURIComponent(type)}&live=1&roundId=${encodeURIComponent(activeQuizRoundId)}`);
                 if (!res.ok) throw new Error('題庫連線失敗（HTTP ' + res.status + '）');
                 const result = await res.json();
+                if(result.roundChanged)throw Error('測驗梯次已變更，請重新選擇考卷');
                 if (!result.success || !Array.isArray(result.data) || !result.data.length)
                     throw new Error(result.error || '題庫沒有可用題目');
-                quizData = result.data;
+                quizLiveStop();
+                quizLiveSupported=result.liveSupported===true;
+                quizLiveType=type;quizLiveRevision=String(result.revision||'');
+                quizData = result.data.map(q=>({...q,options:quizLiveUnique(q.options)}));
                 quizLocked=false;
                 renderQuiz();
+                if(quizLiveSupported)quizLiveStart();
             } catch (e) {
                 console.error('考卷載入失敗：', e);
                 toast('讀取考卷失敗：' + (e.message || String(e)), true);
@@ -3572,6 +3705,7 @@
         }
         let quizCurrentIndex=0, quizLocked=false, quizSubmitting=false, quizStarting=false;
         function quizResetAfterReceipt() {
+            quizLiveStop();
             quizData=[]; quizCurrentIndex=0; quizLocked=false;
             const content=document.getElementById('quiz-content'); if(content)content.innerHTML='';
             document.getElementById('quiz-main')?.classList.add('hidden');
@@ -3595,7 +3729,7 @@
             const single=['single','radio','單選','單選題'].includes(type);
             if(fill)return document.getElementById('q'+(i+1)+'-input')?.value.trim()||'未作答';
             if(single)return document.querySelector('input[name="q'+(i+1)+'"]:checked')?.value||'未作答';
-            return Array.from(document.querySelectorAll('input[name="q'+(i+1)+'"]:checked')).map(el=>el.value).sort().join(', ')||'未作答';
+            return quizLiveUnique(Array.from(document.querySelectorAll('input[name="q'+(i+1)+'"]:checked')).map(el=>el.value)).sort().join(', ')||'未作答';
         }
         function quizSaveDraft() {
             if(quizLocked)return;
@@ -3603,7 +3737,7 @@
             try {
                 const answers=quizData.map((q,i)=>quizAnswerValue(i));
                 const selections=quizData.map((q,i)=>Array.from(document.querySelectorAll('input[name="q'+(i+1)+'"]:checked')).map(el=>el.value));
-                localStorage.setItem(quizDraftKey(),JSON.stringify({answers,selections,questions:quizData.map(q=>String(q.question||''))}));
+                localStorage.setItem(quizDraftKey(),JSON.stringify({answers,selections,questions:quizData.map(q=>String(q.question||'')),photos:quizData.map(q=>String(q.photo||'')),corrected:[...quizLiveNotices.keys()].filter(Number.isInteger)}));
             }catch(err){console.warn('考卷暫存失敗',err);}
             quizUpdateProgress();
         }
@@ -3612,6 +3746,8 @@
                 const draft=JSON.parse(localStorage.getItem(quizDraftKey())||'null');
                 if(!draft||!Array.isArray(draft.answers)||!Array.isArray(draft.questions))return;
                 if(draft.questions.length!==quizData.length||draft.questions.some((q,i)=>q!==String(quizData[i].question||'')))return;
+                if(Array.isArray(draft.corrected))draft.corrected.filter(i=>Number.isInteger(i)&&i>=0&&i<quizData.length).forEach(i=>quizLiveNotices.set(i,'第 '+(i+1)+' 題圖片曾修正，請重新確認作答。'));
+                if(Array.isArray(draft.photos))draft.photos.forEach((photo,i)=>{if(i<quizData.length&&String(photo||'')!==String(quizData[i].photo||''))quizLiveNotices.set(i,'第 '+(i+1)+' 題圖片已修正，請重新確認作答。');});
                 draft.answers.forEach((answer,i)=>{
                     if(!answer||answer==='未作答')return;
                     const field=document.getElementById('q'+(i+1)+'-input');
@@ -3634,6 +3770,7 @@
                 const i=Number(button.dataset.quizJump);
                 button.classList.toggle('answered',quizAnswerValue(i)!=='未作答');
                 button.classList.toggle('current',i===quizCurrentIndex);
+                button.classList.toggle('corrected',quizLiveNotices.has(i));
                 button.setAttribute('aria-current',i===quizCurrentIndex?'step':'false');
             });
         }
@@ -3679,6 +3816,13 @@
             }
             quizCurrentIndex=0;
             let h=`<div class="quiz-pager-shell">
+                <div id="quiz-correction-ticker" class="quiz-correction-ticker hidden" aria-label="考卷修正通知">
+                    <span class="ticker-label">📢 考卷修正</span>
+                    <button class="quiz-ticker-arrow" type="button" onclick="quizTickerStep(-1)" aria-label="上一則修正通知">‹</button>
+                    <button class="quiz-ticker-message" type="button" id="quiz-ticker-message" onclick="quizTickerJump()"><span id="quiz-ticker-text"></span></button>
+                    <button class="quiz-ticker-arrow" type="button" onclick="quizTickerStep(1)" aria-label="下一則修正通知">›</button>
+                </div>
+                <span id="quiz-ticker-live" class="sr-only" aria-live="polite"></span>
                 <div class="quiz-pager-top"><div><strong>✏️ 隨堂測驗</strong><small>一次載入全部題目，切換不需重新連線</small></div><span id="quiz-page-count">第 1 / ${quizData.length} 題</span></div>
                 <div class="quiz-progress-track"><div id="quiz-progress-bar"></div></div>
                 <div class="quiz-progress-tools"><span id="quiz-progress-count">已作答 0 / ${quizData.length} 題</span><button type="button" onclick="quizToggleOverview()">▦ 題目導覽</button></div>
@@ -3686,9 +3830,7 @@
                 <div id="quiz-question-panel">`;
             quizData.forEach((q,i)=>{
                 const qId='q'+(i+1);
-                const photo=String(q.photo||'');
-                const imgHtml=photo&&(photo.includes('http')||(photo.length>20&&!photo.includes(' ')))?
-                    `<img src="${quizEscape(convertToDirectLink(photo))}" class="quiz-image" alt="題目圖片" onerror="this.style.display='none'">`:'';
+
                 const type=String(q.type||'single').toLowerCase();
                 const fill=q.isBonus===true||['fill','text','填充','填空','默寫','默寫題'].includes(type);
                 const single=['single','radio','單選','單選題'].includes(type);
@@ -3699,7 +3841,7 @@
                         `<textarea id="${qId}-input" rows="5" class="w-full p-4 bg-slate-50 border rounded-2xl" placeholder="請在這裡默寫內容"></textarea>`:
                         `<input type="text" id="${qId}-input" class="w-full p-4 bg-slate-50 border rounded-2xl" placeholder="請輸入答案">`;
                 }else {
-                    const options=Array.isArray(q.options)?[...q.options]:[];
+                    const options=quizLiveUnique(q.options);
                     for(let j=options.length-1;j>0;j--){const k=Math.floor(Math.random()*(j+1));[options[j],options[k]]=[options[k],options[j]];}
                     opts=options.map((o,j)=>`<label class="quiz-answer-option">
                         <input type="${single?'radio':'checkbox'}" name="${qId}" value="${quizEscape(o)}">
@@ -3708,7 +3850,7 @@
                 }
                 h+=`<article data-quiz-question class="quiz-page-card ${i?'hidden':''}">
                     <div class="quiz-page-meta"><span>${q.isBonus?'填充題':fill?(isWriting?'默寫題':'填充題'):(single?'單選題':'複選題')}</span><span>第 ${i+1} 題</span></div>
-                    <h3>${quizEscape(q.question)}</h3>${imgHtml}<div class="quiz-page-options">${opts}</div>
+                    <h3>${quizEscape(q.question)}</h3><div data-quiz-correction-note class="quiz-correction-note hidden">此題圖片曾修正，請重新確認答案。</div><div data-quiz-photo></div><div class="quiz-page-options">${opts}</div>
                 </article>`;
             });
             h+=`<div class="quiz-page-actions"><button type="button" id="quiz-prev-btn" onclick="quizGoTo(quizCurrentIndex-1)" disabled>← 上一題</button>
@@ -3721,12 +3863,150 @@
                     <button type="button" onclick="handleQuizSubmit()" id="quiz-final-btn" class="btn-primary">確認提交考卷</button>
                 </div></div>`;
             content.innerHTML=h;
+            quizData.forEach((q,i)=>quizSetPhoto(i,q.photo));
             content.addEventListener('input',quizSaveDraft);
             content.addEventListener('change',quizSaveDraft);
             quizRestoreDraft();
+            quizTickerRender();
             quizUpdateProgress();
             window.scrollTo(0,0);
         }
+        // Lightweight live photo synchronization. Never re-render the question or reset answers.
+        let quizLiveSupported=false,quizLiveRevision='',quizLiveType='',quizLiveTimer=null,quizTickerTimer=null,quizLiveEpoch=0,quizLivePolling=false,quizLiveFailures=0,quizTickerIndex=0;
+        let quizLiveNotices=new Map();
+        function quizLiveUnique(values) {return [...new Set((Array.isArray(values)?values:[]).map(String).map(v=>v.trim()).filter(Boolean))];}
+        function quizLiveLayoutSame(old,next){
+            if(!old||!next)return false;
+            return String(old.question||'')===String(next.question||'')&&String(old.type||'single').toLowerCase().trim()===String(next.type||'single').toLowerCase().trim()&&!!old.isBonus===!!next.isBonus&&JSON.stringify(quizLiveUnique(old.options).sort())===JSON.stringify(quizLiveUnique(next.options).sort());
+        }
+        function quizLiveStop(){
+            quizLiveEpoch++;
+            if(quizLiveTimer)clearInterval(quizLiveTimer);
+            if(quizTickerTimer)clearInterval(quizTickerTimer);
+            quizLiveTimer=null;quizTickerTimer=null;quizLivePolling=false;quizLiveSupported=false;quizLiveRevision='';quizLiveType='';quizLiveFailures=0;quizTickerIndex=0;quizLiveNotices=new Map();
+        }
+        function quizLiveVisible(){
+            const view=document.getElementById('view-quiz'),main=document.getElementById('quiz-main');
+            return !!(quizLiveSupported&&!quizStarting&&!quizLocked&&!quizSubmitting&&currentUser&&activeQuizRoundId&&quizData.length&&view&&!view.classList.contains('hidden-view')&&main&&!main.classList.contains('hidden')&&!document.hidden);
+        }
+        function quizLiveStart(){
+            if(quizLiveTimer)clearInterval(quizLiveTimer);
+            if(quizTickerTimer)clearInterval(quizTickerTimer);
+            // Spread student requests across a five-second window, rather than synchronizing every browser.
+            quizLiveTimer=setInterval(quizLivePoll,28000+Math.floor(Math.random()*5000));
+            quizTickerTimer=setInterval(()=>{
+                if(!quizLiveVisible()||quizLiveNotices.size<2||window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+                const ticker=document.getElementById('quiz-correction-ticker');
+                if(ticker?.matches(':hover')||ticker?.contains(document.activeElement))return;
+                quizTickerStep(1);
+            },15000);
+        }
+        function quizPhotoAddress(value){
+            const raw=String(value||'').trim();if(!raw)return '';
+            try {const url=new URL(convertToDirectLink(raw));return ['https:','http:'].includes(url.protocol)?url.href:'';}catch(_){return '';}
+        }
+        function quizSetPhoto(i,value){
+            const article=document.querySelectorAll('[data-quiz-question]')[i],box=article?.querySelector('[data-quiz-photo]');
+            if(!box)return;
+            box.replaceChildren();
+            const src=quizPhotoAddress(value);
+            if(!src){if(value){const note=document.createElement('p');note.className='quiz-photo-error';note.textContent='圖片網址無法使用，請聯絡管理員。';box.append(note);}return;}
+            const img=document.createElement('img');
+            img.className='quiz-image';img.alt='第 '+(i+1)+' 題圖片';img.loading='lazy';
+            img.addEventListener('error',()=>{
+                if(!img.isConnected)return;
+                const note=document.createElement('p');note.className='quiz-photo-error';note.textContent='圖片暫時無法載入，請點擊重試。';
+                const retry=document.createElement('button');retry.type='button';retry.textContent=' 重試圖片';retry.className='underline font-bold';retry.addEventListener('click',()=>quizSetPhoto(i,quizData[i]?.photo));note.append(retry);
+                box.replaceChildren(note);
+            },{once:true});
+            img.src=src;box.append(img);
+        }
+        function quizTickerItems(){return [...quizLiveNotices.entries()];}
+        function quizTickerRender(){
+            const ticker=document.getElementById('quiz-correction-ticker'),button=document.getElementById('quiz-ticker-message'),span=document.getElementById('quiz-ticker-text');
+            if(!ticker||!button||!span)return;
+            const items=quizTickerItems();
+            ticker.classList.toggle('hidden',!items.length);
+            document.querySelectorAll('[data-quiz-question]').forEach((article,i)=>article.querySelector('[data-quiz-correction-note]')?.classList.toggle('hidden',!quizLiveNotices.has(i)));
+            if(!items.length)return;
+            quizTickerIndex=(quizTickerIndex%items.length+items.length)%items.length;
+            const [key,message]=items[quizTickerIndex];
+            ticker.style.setProperty('--quiz-sticky-top',Math.ceil(document.querySelector('body > header')?.getBoundingClientRect().height||68)+'px');
+            span.textContent=message;
+            button.title=Number.isInteger(key)?'點擊跳到修正題目：'+message:message;
+            button.setAttribute('aria-label',button.title);
+            button.classList.remove('scrolling');
+            ticker.querySelectorAll('.quiz-ticker-arrow').forEach(el=>el.disabled=items.length<2||quizLocked);
+            requestAnimationFrame(()=>{
+                const overflow=Math.max(0,span.scrollWidth-button.clientWidth+6);
+                button.style.setProperty('--ticker-overflow',-overflow+'px');
+                button.classList.toggle('scrolling',overflow>6);
+            });
+        }
+        function quizTickerStep(delta){if(quizLocked||!quizLiveNotices.size)return;quizTickerIndex+=delta;quizTickerRender();}
+        function quizTickerJump(){if(quizLocked)return;const item=quizTickerItems()[quizTickerIndex];if(item&&Number.isInteger(item[0]))quizGoTo(item[0]);}
+        function quizLiveNotice(key,message){
+            const changed=quizLiveNotices.get(key)!==message;
+            quizLiveNotices.set(key,message);
+            if(changed){
+                quizTickerIndex=quizTickerItems().findIndex(item=>item[0]===key);
+                const status=document.getElementById('quiz-ticker-live');if(status)status.textContent=message;
+            }
+            quizTickerRender();quizUpdateProgress();
+        }
+        function quizLiveApplyData(data){
+            if(!Array.isArray(data)||data.length!==quizData.length||data.some((q,i)=>!quizLiveLayoutSame(quizData[i],q))){
+                quizLiveNotice('structure','題庫文字、題型或選項內容有變更，已保留本次作答，請聯絡管理員核對。');
+                return false;
+            }
+            quizLiveNotices.delete('structure');
+            const modified=[];
+            data.forEach((q,i)=>{
+                const photo=String(q.photo||'');
+                if(photo!==String(quizData[i].photo||'')){
+                    quizData[i].photo=photo;
+                    quizSetPhoto(i,photo);
+                    modified.push(i);quizLiveNotices.set(i,'第 '+(i+1)+' 題圖片已修正，請重新確認作答。');
+                }
+            });
+            if(modified.length){
+                quizTickerIndex=quizTickerItems().findIndex(item=>item[0]===modified[0]);
+                const status=document.getElementById('quiz-ticker-live');
+                if(status)status.textContent=modified.map(i=>'第 '+(i+1)+' 題').join('、')+'圖片已修正，請重新確認作答。';
+                // Save the unchanged answers and the notice markers for refresh recovery.
+                quizSaveDraft();
+            }
+            quizTickerRender();quizUpdateProgress();
+            return true;
+        }
+        async function quizLivePoll(){
+            if(!quizLiveVisible()||quizLivePolling)return;
+            quizLivePolling=true;
+            const epoch=quizLiveEpoch,round=activeQuizRoundId,type=quizLiveType,owner=currentUser.token;
+            const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),12000);
+            try{
+                const url=APPS_SCRIPT_URL+'?action=getQuizLiveUpdate&quizType='+encodeURIComponent(type)+'&roundId='+encodeURIComponent(round)+'&revision='+encodeURIComponent(quizLiveRevision);
+                const response=await fetch(url,{signal:controller.signal});
+                if(!response.ok)throw Error('同步連線失敗');
+                const result=await response.json();
+                if(epoch!==quizLiveEpoch||round!==activeQuizRoundId||owner!==currentUser?.token||!quizLiveVisible())return;
+                if(!result.success||result.liveSupported!==true)throw Error(result.error||'同步服務尚未啟用');
+                quizLiveFailures=0;quizLiveNotices.delete('network');
+                if(result.roundChanged||result.roundId!==round){quizLiveNotice('round','測驗梯次已變更，請保留目前作答並聯絡管理員。');return;}
+                quizLiveNotices.delete('round');
+                if(Array.isArray(result.data)){
+                    quizLiveApplyData(result.data);
+                    quizLiveRevision=String(result.revision||'');
+                }else{quizTickerRender();quizUpdateProgress();}
+            }catch(e){
+                if(epoch===quizLiveEpoch&&quizLiveVisible()&&++quizLiveFailures>=2)quizLiveNotice('network','暫時無法同步題目圖片，已保留作答；連線恢復後會自動更新。');
+            }finally{
+                clearTimeout(timer);
+                if(epoch===quizLiveEpoch)quizLivePolling=false;
+            }
+        }
+        document.addEventListener('visibilitychange',()=>{if(!document.hidden)quizLivePoll();});
+        window.addEventListener('resize',()=>{if(quizLiveNotices.size)quizTickerRender();});
         function quizPendingKey(roundId) {
             return 'quiz_pending_'+[roundId,currentUser.group,currentUser.name].map(encodeURIComponent).join('_');
         }
@@ -3962,25 +4242,14 @@
                     if (!currentUser.token) throw new Error('舊版登入資訊已失效');
                     const vr = await (await fetch(`${APPS_SCRIPT_URL}?action=validateSession`)).json();
                     if (!vr.success) throw new Error(vr.error || '登入失效');
-                    currentUser = {...currentUser, name:vr.name, group:vr.group, role:vr.role};
+                    currentUser = {...currentUser, name:vr.name, group:vr.group, role:vr.role, roles:vr.roles||rolesFor(vr.role)};
+                    try{localStorage.setItem('sh_user_secure',JSON.stringify(currentUser));}catch(_){}
                     document.getElementById('main-nav').classList.remove('hidden');
                     const ud = document.getElementById('user-display'); 
                     ud.classList.remove('hidden'); 
                     ud.classList.add('flex');
                     document.getElementById('display-name').innerText = currentUser.name;
-                    document.getElementById('display-role').innerText = currentUser.role || '學員';
-                    const r = (currentUser.role || '').toUpperCase();
-                    document.getElementById('nav-admin').classList.toggle('hidden',!['ADMIN','管理員','TEACHER','老師','教師','LEADER','組長'].includes(r.trim()));
-                    if (['ADMIN', 'TEACHER'].some(x => r.includes(x.toUpperCase()))) { 
-                        document.getElementById('nav-questions').classList.remove('hidden'); 
-                        document.getElementById('add-announcement-btn')?.classList.remove('hidden'); 
-                        document.getElementById('nav-img-transfer').classList.remove('hidden'); 
-                        document.getElementById('admin-region-report-btn')?.classList.remove('hidden');
-                    }
-                    else if (r.includes('發布員')) { 
-                        document.getElementById('add-announcement-btn')?.classList.remove('hidden'); 
-                        document.getElementById('nav-img-transfer').classList.remove('hidden'); 
-                    }
+                    roleApplyUI();
                     switchView('bulletin');
                 } catch (e) { 
                     localStorage.removeItem('sh_user_secure'); currentUser = null;
@@ -4043,9 +4312,127 @@
             } catch(e) {toast(e.message,true);document.getElementById('v3-import-preview').textContent='同步失敗：'+e.message+'。請重新檢查名單。';}
         }
 
+        // Monthly score regrade: only an ADMIN can preview and explicitly apply.
+        let regradeRows=[],regradeChecked=new Set(),regradeBusy=false,regradeMonthsLoaded=false;
+        const rg=id=>document.getElementById('regrade-'+id);
+        function regradeState(text){rg('status').textContent=text;}
+        async function regradeAPI(action,body={}){
+            const control=new AbortController(),timer=setTimeout(()=>control.abort(),55000);
+            try{
+                const res=await fetch(APPS_SCRIPT_URL,{method:'POST',body:JSON.stringify({action,...body}),signal:control.signal});
+                if(!res.ok)throw Error('連線失敗 HTTP '+res.status);
+                const data=await res.json();if(!data.success)throw Error(data.error||'後端尚未部署最新版本');return data;
+            }finally{clearTimeout(timer);}
+        }
+        function regradeFilters(){return {month:rg('month').value,round:rg('round').value,subject:rg('subject').value};}
+        function regradeInvalidate(){
+            regradeRows=[];regradeChecked.clear();rg('confirm').checked=false;rg('result').classList.add('hidden');rg('rows').replaceChildren();regradeSync();
+        }
+        function regradeMonthChanged(){
+            rg('round').replaceChildren(new Option('全部梯次',''));rg('subject').replaceChildren(new Option('全部科目',''));
+            regradeInvalidate();regradeState('請按「預覽重新判讀」。');
+        }
+        async function regradeToggle(){
+            if(!v3IsAdmin()||regradeBusy)return;
+            const open=rg('content').classList.contains('hidden');
+            rg('content').classList.toggle('hidden',!open);rg('toggle').textContent=open?'收合':'展開';
+            if(open&&!regradeMonthsLoaded){
+                regradeBusy=true;regradeSync();regradeState('正在讀取正式結果月份…');
+                try{const data=await regradeAPI('adminRegradeMonths');
+                  rg('month').replaceChildren(...(data.months||[]).map(m=>new Option(m,m)));regradeMonthsLoaded=true;regradeMonthChanged();
+                  if(!data.months?.length)regradeState('尚無正式成績月份。');
+                }catch(e){regradeState('無法讀取：'+e.message);}
+                finally{regradeBusy=false;regradeSync();}
+            }
+        }
+        function regradeSync(){
+            const count=regradeRows.filter(r=>r.status==='ready'&&regradeChecked.has(r.submissionId)).length;
+            rg('count').textContent='已選 '+count+' 筆';
+            rg('apply').disabled=regradeBusy||!count||!rg('confirm').checked;
+            ['month','round','subject','preview','confirm','toggle'].forEach(id=>rg(id).disabled=regradeBusy);
+            rg('rows').querySelectorAll('input').forEach(e=>{const r=regradeRows[Number(e.dataset.index)];e.disabled=regradeBusy||r?.status!=='ready';e.checked=!!r&&regradeChecked.has(r.submissionId)&&r.status==='ready';});
+        }
+        function regradeSelectAll(on){
+            if(regradeBusy)return;regradeChecked.clear();if(on)regradeRows.filter(r=>r.status==='ready').forEach(r=>regradeChecked.add(r.submissionId));rg('confirm').checked=false;regradeSync();
+        }
+        function regradeDraw(){
+            const n=s=>regradeRows.filter(r=>r.status===s).length;
+            rg('totals').textContent='共 '+regradeRows.length+' 筆｜可更新 '+n('ready')+'｜無差異 '+n('same')+'｜需核對 '+n('blocked');
+            rg('rows').replaceChildren();
+            const cell=(v,style='p-2 border-b border-slate-100')=>{const td=document.createElement('td');td.className=style;td.textContent=v;return td;};
+            regradeRows.forEach((r,i)=>{
+                const tr=document.createElement('tr'),check=cell(''),box=document.createElement('input');box.type='checkbox';box.dataset.index=i;box.setAttribute('aria-label','選擇 '+r.group+' '+r.name+' '+r.quizType);
+                box.addEventListener('change',()=>{if(box.checked)regradeChecked.add(r.submissionId);else regradeChecked.delete(r.submissionId);rg('confirm').checked=false;regradeSync();});check.append(box);tr.append(check);
+                tr.append(cell(r.group+'／'+r.name),cell(r.quizType+'／'+(r.roundId||'無梯次')),cell(r.oldScore??'—'),cell(r.newScore??'—'),cell(r.delta==null?'—':(r.delta>0?'+':'')+r.delta,r.delta>0?'p-2 text-emerald-700 font-bold':r.delta<0?'p-2 text-rose-700 font-bold':'p-2'),cell((r.status==='ready'?'可更新：':r.status==='same'?'不變：':'待核對：')+r.reason+(r.changed?'（'+r.changed+' 題明細有差異）':'')));
+                rg('rows').append(tr);
+            });
+            rg('result').classList.remove('hidden');regradeSync();
+        }
+        async function regradePreview(){
+            if(!v3IsAdmin()||regradeBusy)return;
+            const filters=regradeFilters();if(!filters.month){regradeState('請先選擇月份');return;}
+            regradeInvalidate();regradeBusy=true;regradeSync();regradeState('正在比對原始收件及最新題庫，尚未更動成績…');
+            try{
+                const data=await regradeAPI('adminPreviewMonthRegrade',filters);
+                rg('round').replaceChildren(new Option('全部梯次',''),...(data.rounds||[]).map(r=>new Option(r,r)));
+                rg('subject').replaceChildren(new Option('全部科目',''),...(data.subjects||[]).map(s=>new Option(s,s)));
+                rg('round').value=filters.round;rg('subject').value=filters.subject;
+                regradeRows=data.rows||[];regradeDraw();
+                regradeState(data.rounds?.length>1&&!filters.round?'同月含多個梯次，建議依梯次篩選再預覽，確認它們均適用目前最新題庫。':'預覽完成，請勾選要更新的紀錄。正式成績尚未變更。');
+            }catch(e){regradeState('重新判讀失敗：'+e.message);}
+            finally{regradeBusy=false;regradeSync();}
+        }
+        async function regradeApply(){
+            if(!v3IsAdmin()||regradeBusy||!rg('confirm').checked)return;
+            const selected=regradeRows.filter(r=>r.status==='ready'&&regradeChecked.has(r.submissionId));
+            if(!selected.length||!confirm('確認依目前最新題庫更新 '+selected.length+' 筆已存在的正式成績？會保留原始收件及變更紀錄。'))return;
+            const filters=regradeFilters();regradeBusy=true;regradeSync();const messages=[];let updated=0;
+            try{
+                for(let i=0;i<selected.length;i+=10){
+                    const records=selected.slice(i,i+10).map(r=>({submissionId:r.submissionId,previewHash:r.previewHash}));
+                    regradeState('正在確認更新 '+(i+1)+'–'+Math.min(i+10,selected.length)+'／'+selected.length+'…');
+                    const data=await regradeAPI('adminApplyMonthRegrade',{...filters,records,confirmed:true});
+                    for(const result of data.results||[]){
+                        const row=selected.find(r=>r.submissionId===result.submissionId);
+                        messages.push((row?row.group+' '+row.name:result.submissionId)+'：'+result.message);
+                        if(result.status==='updated')updated++;
+                    }
+                }
+                regradeState('已確認更新 '+updated+'／'+selected.length+' 筆。\n'+messages.join('\n')+'\n再次更新前請重新預覽。');
+            }catch(e){regradeState('更新中止：'+e.message+'。部分紀錄可能已寫入，請檢查「考卷重判紀錄」，重新預覽確認。\n'+messages.join('\n'));}
+            finally{regradeBusy=false;regradeInvalidate();regradeSync();}
+        }
         // V3.2 使用者管理：所有操作由 GAS 驗證管理員權限。
         let v3UsersList=[],v3EditingUser=null,v3ImportPlan=null,v3UsersLoaded=false;
-        function v3IsAdmin() {return ['ADMIN','管理員'].includes(String(currentUser?.role||'').trim().toUpperCase());}
+        let v3PublishExtra=false,v3ResetExtra=false,v3RoleNeedsConfirmation=false;
+        const v3PrimaryRoleValues={admin:'ADMIN',teacher:'TEACHER',leader:'LEADER',student:'學員'};
+        function v3RoleFormState(value){
+            const parsed=roleParse(value||'學員');
+            if(parsed.invalid.length)return {primary:'',extra:false,resetExtra:false,needsConfirmation:true,warning:'原權限格式無法辨識，請重新選擇主要角色：'+String(value)};
+            const primaryRoles=['admin','teacher','leader','student'].filter(k=>parsed.roles.includes(k));
+            const primary=primaryRoles[0]||'student';
+            const extra=['leader','student'].includes(primary)&&parsed.roles.includes('publisher');
+            const resetExtra=primary!=='admin'&&parsed.roles.includes('password_reset');
+            return {primary:v3PrimaryRoleValues[primary],extra,resetExtra,needsConfirmation:primaryRoles.length>1,warning:primaryRoles.length>1?'舊帳號同時有多個主要角色，已預選原有最高權限；儲存前請確認要保留的主要角色。':''};
+        }
+        function v3RoleFormValue(primary,extra,resetExtra=false){
+            if(!Object.values(v3PrimaryRoleValues).includes(primary))return '';
+            return primary+((primary==='學員'||primary==='LEADER')&&extra?',發布員':'')+(primary!=='ADMIN'&&resetExtra?',重設密碼':'');
+        }
+        function v3SyncRoleForm(){
+            const primary=document.querySelector('#v3-edit-roles [data-v3-role]:checked')?.value||'';
+            const box=document.getElementById('v3-edit-publisher');
+            const automatic=primary==='ADMIN'||primary==='TEACHER';
+            box.disabled=automatic||!primary;
+            box.checked=automatic||!!(primary&&v3PublishExtra);
+            const hint=document.getElementById('v3-publish-hint');
+            hint.textContent=automatic?'此角色已具備公告發布權限，無須另外設定。':primary==='LEADER'?'可額外發布公告；組長仍只能管理自己的組別。':primary?'可額外發布公告，不會增加組別管理權限。':'請先選擇主要角色。';
+            const resetBox=document.getElementById('v3-edit-password-reset');
+            resetBox.disabled=primary==='ADMIN'||!primary;
+            resetBox.checked=primary==='ADMIN'||!!(primary&&v3ResetExtra);
+            document.getElementById('v3-reset-hint').textContent=primary==='ADMIN'?'管理員原本即可重設所有帳號密碼。':primary?'勾選後可重設所有非管理員的既有帳號密碼，請僅授權可信任人員。':'請先選擇主要角色。';
+        }
+        function v3IsAdmin() {return roleHas('admin');}
         function v3InitUsersPanel() {
             const panel=document.getElementById('v3-users-panel');
             if(!panel) return;
@@ -4080,12 +4467,12 @@
         }
         function v3RenderUsers() {
             const query=document.getElementById('v3-user-search').value.trim().toLocaleLowerCase();
-            const users=v3UsersList.filter(u=>[u.group,u.name,u.role].some(v=>String(v||'').toLocaleLowerCase().includes(query)));
+            const users=v3UsersList.filter(u=>[u.group,u.name,u.role,roleLabel(u.role)].some(v=>String(v||'').toLocaleLowerCase().includes(query)));
             document.getElementById('v3-user-status').textContent='共 '+v3UsersList.length+' 筆，符合搜尋 '+users.length+' 筆';
             const tbody=document.getElementById('v3-user-rows');tbody.replaceChildren();
             users.forEach(u=>{
                 const tr=document.createElement('tr');tr.className='border-b border-slate-100';
-                [u.group,u.name,u.role,u.registered?'已註冊':'尚未註冊'].forEach(v=>{
+                [u.group,u.name,roleParse(u.role).invalid.length?u.role+'（待核對）':roleLabel(u.role),u.registered?'已註冊':'尚未註冊'].forEach(v=>{
                     const td=document.createElement('td');td.className='p-3 whitespace-nowrap';td.textContent=v;tr.appendChild(td);
                 });
                 const td=document.createElement('td');td.className='p-3 whitespace-nowrap';
@@ -4102,8 +4489,15 @@
             document.getElementById('v3-user-form-title').textContent=user?'編輯使用者':'新增帳號';
             document.getElementById('v3-edit-group').value=user?.group||'';
             document.getElementById('v3-edit-name').value=user?.name||'';
-            const roleMap={'管理員':'ADMIN','老師':'TEACHER','教師':'TEACHER','組長':'LEADER'};
-            document.getElementById('v3-edit-role').value=roleMap[user?.role]||user?.role||'學員';
+            const roleState=v3RoleFormState(user?.role||'學員');
+            v3PublishExtra=roleState.extra;
+            v3ResetExtra=roleState.resetExtra;
+            v3RoleNeedsConfirmation=roleState.needsConfirmation;
+            document.querySelectorAll('#v3-edit-roles [data-v3-role]').forEach(box=>box.checked=box.value===roleState.primary);
+            const roleHint=document.getElementById('v3-role-hint');
+            roleHint.textContent=roleState.warning;
+            roleHint.classList.toggle('hidden',!roleState.warning);
+            v3SyncRoleForm();
             document.getElementById('v3-edit-password').value='';
             document.getElementById('v3-new-password-label').classList.toggle('hidden',!!user);
             document.getElementById('v3-user-editor').scrollIntoView({behavior:'smooth',block:'center'});
@@ -4117,31 +4511,130 @@
         async function v3SaveUserForm() {
             const group=document.getElementById('v3-edit-group').value.trim();
             const name=document.getElementById('v3-edit-name').value.trim();
-            const role=document.getElementById('v3-edit-role').value;
+            const primary=document.querySelector('#v3-edit-roles [data-v3-role]:checked')?.value||'';
+            const role=v3RoleFormValue(primary,document.getElementById('v3-edit-publisher').checked,document.getElementById('v3-edit-password-reset').checked);
+            if(!role)return toast('請選擇主要角色',true);
             const password=document.getElementById('v3-edit-password').value;
             if(!group||!name) return toast('請輸入組別及姓名',true);
             if(!v3EditingUser&&password&&password.length<8) return toast('初始密碼至少 8 個字元',true);
             const payload={action:v3EditingUser?'adminUpdateUser':'adminCreateUser',group,name,role};
             if(v3EditingUser) Object.assign(payload,{oldGroup:v3EditingUser.group,oldName:v3EditingUser.name});
             else payload.password=password;
+            if(v3RoleNeedsConfirmation&&!confirm('此帳號原有多重或不明權限，即將改為「'+roleLabel(role)+'」。確認儲存？')) return;
             if(v3EditingUser&&(group!==v3EditingUser.group||name!==v3EditingUser.name)&&!confirm('修改組別或姓名將影響登入識別，歷史紀錄不會自動改名。確定繼續？')) return;
             try {
                 await v3AdminPost(payload);
+                if(v3EditingUser&&v3EditingUser.group===currentUser?.group&&v3EditingUser.name===currentUser?.name){
+                    try{
+                        const vr=await (await fetch(`${APPS_SCRIPT_URL}?action=validateSession`)).json();
+                        if(vr.success){currentUser={...currentUser,role:vr.role,roles:vr.roles||rolesFor(vr.role)};try{localStorage.setItem('sh_user_secure',JSON.stringify(currentUser));}catch(_){}roleApplyUI();}
+                    }catch(_){console.warn('權限已儲存，重新整理後即可更新畫面');}
+                }
                 document.getElementById('v3-user-editor').classList.add('hidden');
                 toast('使用者資料已儲存');
                 await v3LoadUsers();
             } catch(err) {toast(err.message,true);}
         }
-        async function v3ResetPassword(user) {
-            const password=prompt('請為「'+user.group+' / '+user.name+'」設定新密碼（至少 8 字元）：');
-            if(password===null) return;
-            if(password.length<8||password.length>128) return toast('密碼需為 8 至 128 字元',true);
-            if(!confirm('確定重設「'+user.name+'」的密碼？')) return;
-            try {
-                await v3AdminPost({action:'adminResetUserPassword',group:user.group,name:user.name,role:user.role,password});
-                toast('密碼已重設');
-                await v3LoadUsers();
-            } catch(err) {toast(err.message,true);}
+        // 獨立的重設密碼入口，不向委派者開放使用者管理或其他管理權限。
+        let v3ResetUsers=[],v3ResetTarget=null,v3ResetBusy=false,v3ResetLoadSerial=0;
+        function v3ResetPassword(user){v3OpenResetModal(user);}
+        function v3ResetKey(user){return JSON.stringify([String(user?.group||''),String(user?.name||'')]);}
+        function v3ResetStatus(message,isError=false){
+            const el=document.getElementById('v3-reset-status');
+            el.textContent=message;
+            el.classList.toggle('text-rose-600',isError);
+            el.classList.toggle('text-slate-500',!isError);
+        }
+        function v3ClearResetPasswords(){
+            document.getElementById('v3-reset-password').value='';
+            document.getElementById('v3-reset-confirm-password').value='';
+        }
+        function v3SetResetBusy(busy){
+            v3ResetBusy=busy;
+            ['v3-reset-account','v3-reset-search','v3-reset-password','v3-reset-confirm-password','v3-reset-cancel'].forEach(id=>document.getElementById(id).disabled=busy);
+            const submit=document.getElementById('v3-reset-submit');
+            submit.disabled=busy||!v3ResetTarget;
+            submit.textContent=busy?'正在重設…':'確認重設密碼';
+        }
+        function v3CloseResetModal(force=false){
+            if(v3ResetBusy&&!force)return;
+            ++v3ResetLoadSerial;
+            document.getElementById('v3-password-reset-modal').style.display='none';
+            v3ClearResetPasswords();
+            v3ResetUsers=[];v3ResetTarget=null;
+            document.getElementById('v3-reset-account').replaceChildren(new Option('請選擇帳號',''));
+            document.getElementById('v3-reset-search').value='';
+            document.getElementById('v3-reset-target-hint').textContent='';
+            v3ResetStatus('');
+            v3SetResetBusy(false);
+        }
+        function v3RenderResetUsers(preselect=null){
+            const query=String(document.getElementById('v3-reset-search').value||'').trim().toLocaleLowerCase();
+            const select=document.getElementById('v3-reset-account');
+            const selected=preselect?v3ResetKey(preselect):select.value;
+            select.replaceChildren(new Option('請選擇帳號',''));
+            const visible=v3ResetUsers.filter(user=>[user.group,user.name,roleLabel(user.role)].some(v=>String(v||'').toLocaleLowerCase().includes(query)));
+            visible.forEach(user=>select.add(new Option(user.group+'｜'+user.name+'（'+roleLabel(user.role)+'）',v3ResetKey(user))));
+            if([...select.options].some(o=>o.value===selected))select.value=selected;
+            v3SelectResetUser();
+            v3ResetStatus('符合搜尋：'+visible.length+' 筆');
+        }
+        function v3SelectResetUser(){
+            const key=document.getElementById('v3-reset-account').value;
+            const oldKey=v3ResetTarget?v3ResetKey(v3ResetTarget):'';
+            v3ResetTarget=v3ResetUsers.find(user=>v3ResetKey(user)===key)||null;
+            if(key!==oldKey)v3ClearResetPasswords();
+            document.getElementById('v3-reset-submit').disabled=v3ResetBusy||!v3ResetTarget;
+            const hint=document.getElementById('v3-reset-target-hint');
+            hint.textContent=!v3ResetTarget?'':!v3ResetTarget.registered?'此名單尚未註冊，設定密碼後將啟用既有帳號。':v3ResetKey(v3ResetTarget)===v3ResetKey(currentUser)?'這是您目前的帳號，重設成功後需以新密碼登入。':'已選擇：'+v3ResetTarget.group+'｜'+v3ResetTarget.name;
+        }
+        async function v3OpenResetModal(preselect=null){
+            if(!roleCanResetPassword())return toast('沒有重設密碼權限',true);
+            if(appVersionExamBusy())return toast('請完成目前考卷後再重設密碼',true);
+            if(v3ResetBusy)return;
+            v3CloseResetModal(true);
+            const serial=++v3ResetLoadSerial;
+            document.getElementById('v3-reset-scope').textContent=v3IsAdmin()?'可重設所有既有帳號。':'可重設所有組別的非管理員帳號，不能重設管理員。';
+            document.getElementById('v3-password-reset-modal').style.display='flex';
+            document.getElementById('v3-reset-account').disabled=true;
+            v3ResetStatus('正在讀取可重設的帳號…');
+            try{
+                // 管理員繼續使用既有名單 API，舊部署仍能正常重設密碼。
+                const response=await fetch(APPS_SCRIPT_URL+'?action='+(v3IsAdmin()?'adminListUsers':'listPasswordResetUsers'));
+                const result=await response.json();
+                if(serial!==v3ResetLoadSerial)return;
+                if(!response.ok||!result.success||!Array.isArray(result.data))throw Error(result.error||'無法取得名單，請確認新版 GS 已部署');
+                v3ResetUsers=result.data;
+                document.getElementById('v3-reset-account').disabled=false;
+                v3RenderResetUsers(preselect);
+            }catch(err){
+                if(serial===v3ResetLoadSerial)v3ResetStatus('載入失敗：'+err.message,true);
+            }
+        }
+        async function v3SubmitResetPassword(){
+            if(v3ResetBusy||!v3ResetTarget||!roleCanResetPassword())return;
+            if(appVersionExamBusy())return toast('請完成目前考卷後再操作',true);
+            const target={...v3ResetTarget};
+            const password=document.getElementById('v3-reset-password').value;
+            const confirmation=document.getElementById('v3-reset-confirm-password').value;
+            if(password.length<8||password.length>128)return v3ResetStatus('新密碼須為 8 至 128 字元。',true);
+            if(password!==confirmation)return v3ResetStatus('兩次輸入的密碼不一致。',true);
+            if(!confirm('確定重設「'+target.group+' / '+target.name+'」的密碼？該帳號原登入憑證將失效。'))return;
+            const self=v3ResetKey(target)===v3ResetKey(currentUser);
+            v3SetResetBusy(true);
+            v3ResetStatus('正在重設密碼…');
+            try{
+                const response=await fetch(APPS_SCRIPT_URL,{method:'POST',body:JSON.stringify({action:v3IsAdmin()?'adminResetUserPassword':'resetUserPassword',group:target.group,name:target.name,password})});
+                const result=await response.json();
+                if(!response.ok||!result.success)throw Error(result.error||'重設密碼未成功');
+                v3CloseResetModal(true);
+                if(self){localStorage.removeItem('sh_user_secure');location.reload();return;}
+                toast('密碼已成功重設');
+                if(v3IsAdmin()&&v3UsersLoaded)v3LoadUsers();
+            }catch(err){
+                v3ResetStatus('重設失敗：'+err.message,true);
+                v3SetResetBusy(false);
+            }
         }
 
         // 網頁版本檢查：只重新抓取本期 index.html，不清除 localStorage、sessionStorage 或任何考卷。
