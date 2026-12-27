@@ -2070,7 +2070,7 @@
                     toast("讀取點名紀錄失敗: " + (attendanceResult.error || "未知錯誤"), true);
                 }
 
-                cachedSignedUsers = attendanceResult.data || [];
+                if(attendanceResult.success&&Array.isArray(attendanceResult.data))cachedSignedUsers=attendanceResult.data;
 
                 const filterContainer = document.getElementById('admin-group-filter-container');
                 const filterSelect = document.getElementById('admin-group-filter');
@@ -3309,33 +3309,80 @@
             }; reader.readAsDataURL(file);
         }
 
-        function openProxyModal(g, n) { proxyTarget = { group: g, name: n }; document.getElementById('proxy-target-display').innerText = `${g} - ${n}`; document.getElementById('proxy-sign-modal').style.display = "flex"; }
-        function closeProxyModal() { document.getElementById('proxy-sign-modal').style.display = "none"; }
+        let proxyUpdating=false;
+        function proxyMemberMatches(row,g,n) {
+            return String(row?.group||'').trim()===String(g||'').trim()&&String(row?.name||'').trim()===String(n||'').trim();
+        }
+        function proxyLatestAttendance(g,n) {
+            // 與出席報表相同：以同組同名的最後一筆紀錄為準。
+            for(let i=cachedSignedUsers.length-1;i>=0;i--)if(proxyMemberMatches(cachedSignedUsers[i],g,n))return cachedSignedUsers[i];
+            return null;
+        }
+        function resetProxyForm() {
+            const status=document.getElementById('proxy-status-select');
+            status.selectedIndex=0;
+            document.getElementById('proxy-reason-input').value='';
+        }
+        function openProxyModal(g,n) {
+            if(proxyUpdating)return;
+            // 每次開啟皆獨立初始化，不能沿用上一位學員的狀態或備註。
+            resetProxyForm();
+            proxyTarget={group:g,name:n};
+            const existing=proxyLatestAttendance(g,n);
+            const status=document.getElementById('proxy-status-select');
+            const note=String(existing?.note||'').trim();
+            const valid=[...status.options].some(o=>o.value===note);
+            const signed=!!(existing?.time||existing?.signedIn===true||valid);
+            if(signed&&valid)status.value=note;
+            if(signed)document.getElementById('proxy-reason-input').value=String(existing?.reason??'');
+            document.getElementById('proxy-target-display').innerText=g+' - '+n+(signed?'｜目前：'+(note||status.value)+(existing?.time?' '+existing.time:''):'｜尚未簽到');
+            document.getElementById('proxy-sign-modal').style.display='flex';
+        }
+        function closeProxyModal(force=false) {
+            if(proxyUpdating&&!force)return;
+            document.getElementById('proxy-sign-modal').style.display='none';
+            resetProxyForm();
+            proxyTarget=null;
+        }
+        function proxyRememberSaved(target,status,reason,result) {
+            // 只有後端確認成功才回填該位學員；若報表同步失敗仍可看到已儲存的選項。
+            const existing=proxyLatestAttendance(target.group,target.name)||{};
+            const confirmed=result.attendance&&typeof result.attendance==='object'?result.attendance:{};
+            const record={...existing,note:status,reason,...confirmed,group:target.group,name:target.name,signedIn:true};
+            const i=cachedSignedUsers.findLastIndex?cachedSignedUsers.findLastIndex(row=>proxyMemberMatches(row,target.group,target.name)):cachedSignedUsers.map(row=>proxyMemberMatches(row,target.group,target.name)).lastIndexOf(true);
+            if(i>=0)cachedSignedUsers[i]=record;else cachedSignedUsers.push(record);
+        }
         async function submitProxySignIn() {
-            const btn = document.getElementById('proxy-submit-btn');
-            if (!btn || btn.disabled || !proxyTarget || !currentUser) return;
-            btn.disabled = true;
-            const oldText = btn.textContent;
-            btn.textContent = '更新中…';
-            toast('正在更新出席紀錄…', false, true);
+            if(proxyUpdating||!proxyTarget||!currentUser)return;
+            const btn=document.getElementById('proxy-submit-btn');
+            const target={...proxyTarget};
+            const status=document.getElementById('proxy-status-select').value;
+            const reason=document.getElementById('proxy-reason-input').value;
+            const oldText=btn.textContent;
+            proxyUpdating=true;btn.disabled=true;btn.textContent='正在更新紀錄…';
+            toast('正在更新出席紀錄…',false,true);
+            let saved=false;
             try {
-                const target = {...proxyTarget};
-                const res = await fetch(APPS_SCRIPT_URL, { method: 'POST', body: JSON.stringify({ action: 'signIn', group: target.group, name: target.name, leaveType: document.getElementById('proxy-status-select').value, reason: document.getElementById('proxy-reason-input').value, admin: currentUser.name }) });
-                const result = await res.json();
-                if (!res.ok || !result.success) {
-                    const error = result.error || result.message || ('HTTP ' + res.status);
-                    toast('更新出席紀錄失敗：' + quizEscape(error), true);
-                    return;
-                }
-                closeProxyModal();
-                toast('出席紀錄已更新');
+                const res=await fetch(APPS_SCRIPT_URL,{method:'POST',body:JSON.stringify({action:'signIn',group:target.group,name:target.name,leaveType:status,reason,admin:currentUser.name})});
+                const result=await res.json();
+                if(!res.ok||!result.success)throw Error(result.error||result.message||'後端未確認更新成功');
+                saved=true;
+                proxyRememberSaved(target,status,reason,result);
+                closeProxyModal(true);
+                applyFilters();
                 await loadAdminDashboard(true);
-            } catch (e) {
-                console.error('Update attendance failed:', e);
-                toast('更新出席紀錄時連線異常，請先確認試算表是否已寫入，再重新嘗試。', true);
+                toast(result.unchanged===true?'出席狀態與備註未變更。':result.appended===true?'已新增出席更正紀錄！':'出席紀錄已儲存！');
+            } catch(e) {
+                if(saved) {
+                    closeProxyModal(true);
+                    toast('出席已儲存，但報表同步失敗。請重新同步最新出席紀錄。',true);
+                } else {
+                    const message=e.message||String(e);
+                    const hint=message.includes('已有簽到紀錄')?'；若要更正既有紀錄，請確認 Apps Script 已重新部署最新版。':'';
+                    toast('更新出席失敗：'+quizEscape(message+hint),true);
+                }
             } finally {
-                btn.disabled = false;
-                btn.textContent = oldText;
+                proxyUpdating=false;btn.disabled=false;btn.textContent=oldText;
             }
         }
 
