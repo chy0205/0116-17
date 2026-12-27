@@ -4,6 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="app-version" content="2026.12.28">
     <title>崇華十七期整合管理系統</title>
     <!-- 預先連線以加速 Google Fonts 載入 -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -13,7 +14,7 @@
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- Chart.js 改為 defer 非阻塞載入 -->
     <script defer src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <style>
+    <style id="app-main-style">
         :root {
             --emerald-primary: #10b981;
             --emerald-dark: #059669;
@@ -633,6 +634,10 @@
             </button>
         </div>
     </header>
+    <div id="app-version-bar" class="max-w-2xl mx-auto flex items-center justify-between gap-2 px-4 pt-2 text-xs text-slate-500">
+        <span id="app-version-status" aria-live="polite">準備檢查網頁版本</span>
+        <button type="button" onclick="appVersionManualUpdate()" class="shrink-0 px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-emerald-700 font-bold">更新網頁</button>
+    </div>
 
     <main class="container mx-auto max-w-2xl p-4">
 
@@ -1478,7 +1483,10 @@
     </div>
     <input type="file" id="global-file-picker" class="hidden" onchange="processFileSelection(event)">
 
-    <script>
+    <script id="app-main-script">
+        // 在頁面程式修改 DOM 以前取得目前載入的網頁指紋，避免把操作內容當作版本。
+        const APP_LOADED_SIGNATURE=appPageSignature(document);
+        let appPendingWrites=0;
         // --- 設定與環境變數 ---
         const APPS_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbzfMs_aayDbZLM3ZpGHofVkb17WuHXf8easyIdBx1JHd7zioTIlNF0mNuT6OpxzKdBk6g/exec';
 
@@ -1494,7 +1502,10 @@
                 try { body = JSON.parse(options.body || '{}'); } catch (_) { body = {}; }
                 if (token) body.token = token;
                 options.body = JSON.stringify(body);
-                return v2NativeFetch(url,options);
+                // 不在正在寫入資料時重新載入；不更改原有登入或 API 參數。
+                if(body.action==='read')return v2NativeFetch(url,options);
+                appPendingWrites++;
+                return v2NativeFetch(url,options).finally(()=>{appPendingWrites=Math.max(0,appPendingWrites-1);appVersionLastWrite=Date.now();});
             }
             const requestUrl = new URL(url);
             if (!token) return v2NativeFetch(requestUrl.toString(),options);
@@ -3529,17 +3540,19 @@
 
         async function startQuizFlow() {
             if(quizSubmitting)return toast('考卷提交中，請稍候',true);
+            if(quizStarting)return;
             if (!currentQuizOpenStatus) return toast('非開放時段', true);
             const type = document.getElementById('quiz-type-select')?.value; if (!type) return toast('請選科目', true);
+            quizStarting=true;
             try {
                 const statusRes = await fetch(`${APPS_SCRIPT_URL}?action=getQuizStatus`);
                 const status = await statusRes.json();
                 if (!status.success) throw new Error(status.error || '無法確認測驗梯次');
                 if (!status.open) throw new Error('測驗目前未開放');
                 activeQuizRoundId = status.roundId;
-                if(await quizRecoverPending(status.roundId))return;
+                if(await quizRecoverPending(status.roundId)){quizStarting=false;return;}
 
-            } catch (err) { toast('無法開始測驗：' + (err.message || String(err)), true); return; }
+            } catch (err) { quizStarting=false;toast('無法開始測驗：' + (err.message || String(err)), true); return; }
             document.getElementById('quiz-init').classList.add('hidden'); document.getElementById('quiz-main').classList.remove('hidden');
             try {
                 const res = await fetch(`${APPS_SCRIPT_URL}?action=getQuizQuestions&quizType=${encodeURIComponent(type)}`);
@@ -3555,14 +3568,15 @@
                 toast('讀取考卷失敗：' + (e.message || String(e)), true);
                 document.getElementById('quiz-init').classList.remove('hidden');
                 document.getElementById('quiz-main').classList.add('hidden');
-            }
+            } finally {quizStarting=false;}
         }
-        let quizCurrentIndex=0, quizLocked=false, quizSubmitting=false;
+        let quizCurrentIndex=0, quizLocked=false, quizSubmitting=false, quizStarting=false;
         function quizResetAfterReceipt() {
             quizData=[]; quizCurrentIndex=0; quizLocked=false;
             const content=document.getElementById('quiz-content'); if(content)content.innerHTML='';
             document.getElementById('quiz-main')?.classList.add('hidden');
             document.getElementById('quiz-init')?.classList.remove('hidden');
+            if(appVersionReady)appVersionScheduleCheck(4000+Math.floor(Math.random()*3000));
         }
         function quizLockAnswers() {
             quizLocked=true;
@@ -4130,7 +4144,170 @@
             } catch(err) {toast(err.message,true);}
         }
 
-        document.addEventListener('DOMContentLoaded', async()=>{await lineReturn();await initApp();});
+        // 網頁版本檢查：只重新抓取本期 index.html，不清除 localStorage、sessionStorage 或任何考卷。
+        // 比對原始程式、樣式、介面與版本標記；未調整標記的程式修改也會被辨識。
+        function appPageSignature(doc){
+            const script=doc.getElementById('app-main-script'),style=doc.getElementById('app-main-style'),version=doc.querySelector('meta[name="app-version"]');
+            if(!script||!style||!version)return '';
+            const markup=Array.from(doc.querySelectorAll('header,main,nav,.modal,#app-version-bar')).map(node=>{
+                const copy=node.cloneNode(true);
+                copy.querySelectorAll('script,style').forEach(el=>el.remove());
+                return copy.outerHTML;
+            }).join('\n');
+            const source=[version.content,style.textContent,script.textContent,markup].join('\n').replace(/\r\n/g,'\n');
+            let hash=2166136261;
+            for(let i=0;i<source.length;i++)hash=Math.imul(hash^source.charCodeAt(i),16777619);
+            return source.length.toString(36)+'-'+(hash>>>0).toString(16).padStart(8,'0');
+        }
+        let appVersionReady=false,appVersionChecking=false,appVersionAvailable='',appVersionValidator='',appVersionLastCheck=0;
+        let appVersionCheckTimer=null,appVersionApplyTimer=null,appVersionNavigating=false,appVersionAutoBlocked='',appVersionLastActivity=Date.now(),appVersionLastWrite=0;
+        function appVersionText(message){
+            const label=document.getElementById('app-version-status');
+            if(label&&label.textContent!==message)label.textContent=message;
+        }
+        function appVersionExamBusy(){
+            const main=document.getElementById('quiz-main');
+            return !!(quizSubmitting||quizLocked||(typeof quizStarting!=='undefined'&&quizStarting)||quizData.length||
+                (main&&!main.classList.contains('hidden')));
+        }
+        function appVersionBlockReason(){
+            if(!appVersionReady||lineBusy||lineTicket)return '請先完成登入或 LINE 綁定，再更新網頁。';
+            if(appVersionExamBusy())return '考卷正在載入、作答或等待交卷，請完成交卷後再更新。';
+            if(proxyUpdating||proxyTarget||appPendingWrites>0||Date.now()-appVersionLastWrite<1500)return '目前有資料正在處理，請完成或取消後再更新。';
+            return '';
+        }
+        function appVersionModalOpen(){
+            return Array.from(document.querySelectorAll('.modal')).some(el=>getComputedStyle(el).display!=='none');
+        }
+        function appVersionSafeView(){
+            const visible=id=>{const el=document.getElementById(id);return !!el&&!el.classList.contains('hidden-view');};
+            if(visible('view-bulletin')||visible('view-results'))return true;
+            if(!visible('view-login'))return false;
+            return !['login-group','login-name','login-pass','reg-group','reg-name','reg-code','reg-pass','reg-pass-confirm'].some(id=>!!document.getElementById(id)?.value);
+        }
+        function appVersionAutoSafe(){
+            const field=document.activeElement;
+            const editing=!!field&&(field.matches?.('input,textarea,select,[contenteditable="true"]'));
+            return !document.hidden&&!appVersionBlockReason()&&!appVersionModalOpen()&&!editing&&appVersionSafeView()&&Date.now()-appVersionLastActivity>=8000;
+        }
+        function appVersionBuildUrl(refresh=false){
+            const url=refresh?new URL(location.href):new URL('index.html',location.href);
+            if(refresh)url.searchParams.set('_app_reload',String(Date.now()));
+            else {url.search='';url.hash='';}
+            return url;
+        }
+        function appVersionReload(manual=false){
+            if(appVersionNavigating)return false;
+            const reason=appVersionBlockReason();
+            if(reason){if(manual)toast(reason,true);return false;}
+            if(manual){
+                if((appVersionModalOpen()||!appVersionSafeView())&&!confirm('重新載入最新版網頁？未儲存的一般編輯內容可能遺失；登入資訊、考卷暫存及待送考卷都會保留。'))return false;
+            }else{
+                if(!appVersionAvailable||!appVersionAutoSafe())return false;
+                // 若 GitHub Pages 尚未完全部署，避免反覆重新整理頁面。
+                const key='sh_app_reload_guard:'+appVersionBuildUrl().pathname;
+                try{
+                    const guard=JSON.parse(sessionStorage.getItem(key)||'null');
+                    if(guard&&guard.signature===appVersionAvailable){
+                        appVersionAutoBlocked=appVersionAvailable;
+                        appVersionText('新版已偵測，若尚未更新可按「更新網頁」。');
+                        return false;
+                    }
+                    sessionStorage.setItem(key,JSON.stringify({signature:appVersionAvailable,time:Date.now()}));
+                }catch(_){appVersionAutoBlocked=appVersionAvailable;appVersionText('新版已偵測，請按「更新網頁」。');return false;}
+            }
+            appVersionNavigating=true;
+            appVersionText('正在重新載入最新版…');
+            // 使用不同的網址查詢參數重新請求 HTML，不刪除任何瀏覽器儲存或考卷。
+            location.replace(appVersionBuildUrl(true).href);
+            return true;
+        }
+        function appVersionScheduleApply(delay=3000){
+            if(appVersionApplyTimer!==null)clearTimeout(appVersionApplyTimer);
+            appVersionApplyTimer=null;
+            if(!appVersionAvailable||appVersionAutoBlocked===appVersionAvailable||document.hidden||appVersionNavigating)return;
+            appVersionApplyTimer=setTimeout(()=>{
+                appVersionApplyTimer=null;
+                if(!appVersionAvailable||document.hidden||appVersionNavigating)return;
+                if(!appVersionReload(false))appVersionScheduleApply(8000);
+            },delay);
+        }
+        function appVersionScheduleCheck(delay=300000+Math.floor(Math.random()*60000)){
+            if(appVersionCheckTimer!==null)clearTimeout(appVersionCheckTimer);
+            appVersionCheckTimer=null;
+            if(document.hidden||!appVersionReady||appVersionNavigating)return;
+            appVersionCheckTimer=setTimeout(()=>{appVersionCheckTimer=null;appVersionCheck();},delay);
+        }
+        function appVersionResponseTag(res){
+            return res.headers.get('etag')||res.headers.get('last-modified')||'';
+        }
+        async function appVersionCheck(){
+            if(document.hidden||!appVersionReady||appVersionChecking||appVersionNavigating)return;
+            // 考試中不發出版本檢查，也不會自動切換頁面。
+            if(appVersionExamBusy()||lineBusy||lineTicket){appVersionScheduleCheck(30000);return;}
+            appVersionChecking=true;
+            const controller=new AbortController();
+            const timeout=setTimeout(()=>controller.abort(),15000);
+            try{
+                const url=appVersionBuildUrl().href;
+                const options={cache:'no-cache',credentials:'same-origin',signal:controller.signal};
+                if(appVersionValidator){
+                    let head=null;
+                    try{head=await fetch(url,{...options,method:'HEAD'});}catch(_){appVersionValidator='';}
+                    if(head?.ok&&appVersionResponseTag(head)===appVersionValidator){
+                        appVersionLastCheck=Date.now();
+                        if(appVersionAvailable)appVersionScheduleApply();
+                        else appVersionText('目前已是最新版本');
+                        return;
+                    }
+                }
+                const res=await fetch(url,options);
+                if(!res.ok)throw Error('版本檢查未成功');
+                const latest=new DOMParser().parseFromString(await res.text(),'text/html');
+                const signature=appPageSignature(latest);
+                if(!signature||!APP_LOADED_SIGNATURE)throw Error('版本資訊尚未完整部署');
+                appVersionLastCheck=Date.now();
+                appVersionValidator=appVersionResponseTag(res);
+                appVersionAvailable=signature===APP_LOADED_SIGNATURE?'':signature;
+                if(appVersionAvailable){
+                    appVersionText('發現新版，完成目前操作後會自動更新。');
+                    appVersionScheduleApply();
+                }else appVersionText('目前已是最新版本');
+            }catch(e){
+                if(!appVersionAvailable)appVersionText('暫時無法檢查版本，可手動更新。');
+                if(appVersionAvailable)appVersionScheduleApply();
+            }finally{
+                clearTimeout(timeout);
+                appVersionChecking=false;
+                appVersionScheduleCheck();
+            }
+        }
+        function appVersionManualUpdate(){appVersionReload(true);}
+        function appVersionStart(){
+            appVersionReady=true;
+            try{
+                const url=new URL(location.href);
+                if(url.searchParams.has('_app_reload')){
+                    url.searchParams.delete('_app_reload');
+                    history.replaceState(history.state,'',url.href);
+                }
+            }catch(_){}
+            ['pointerdown','keydown','input','change'].forEach(type=>document.addEventListener(type,()=>{appVersionLastActivity=Date.now();},{passive:true}));
+            document.addEventListener('visibilitychange',()=>{
+                if(document.hidden){
+                    if(appVersionCheckTimer!==null)clearTimeout(appVersionCheckTimer);
+                    if(appVersionApplyTimer!==null)clearTimeout(appVersionApplyTimer);
+                    appVersionCheckTimer=appVersionApplyTimer=null;
+                }else{
+                    appVersionScheduleCheck(Date.now()-appVersionLastCheck>300000?2000+Math.floor(Math.random()*3000):undefined);
+                    if(appVersionAvailable)appVersionScheduleApply();
+                }
+            });
+            appVersionText('目前版本 '+APP_LOADED_SIGNATURE.split('-').pop());
+            appVersionScheduleCheck(8000+Math.floor(Math.random()*7000));
+        }
+
+        document.addEventListener('DOMContentLoaded', async()=>{try{await lineReturn();await initApp();}finally{appVersionStart();}});
     </script>
 </body>
 
