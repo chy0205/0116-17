@@ -124,8 +124,9 @@ function lb2Users_(){
     cmp(String(a[0]).trim(),String(b[0]).trim())||
     cmp(String(a[1]).trim(),String(b[1]).trim()));
 }
-function lb2Menu_(u){
+function lb2Menu_(u,uid){
   const labels=['我的帳號','出席狀態','簽到','最新公告'];
+  if(uid&&lbhwEnabled_(uid))labels.push('交作業');
   if(u.roles.some(r=>['admin','teacher'].includes(r)))labels.push('考試狀態');
   if(lb2IsStaff_(u))labels.push('組員名單','請假','修改出席','加分','批次加分');
   if(u.roles.some(r=>['admin','teacher'].includes(r)))labels.push('發布公告','設定考試');
@@ -613,9 +614,9 @@ function lb2FreeText_(uid,text){
   const parts=[...p.parts];parts[parts.length-2]=normalized;
   return lb2Preview_(u,uid,parts);
 }
-function lb2Read_(u,parts){
+function lb2Read_(u,parts,uid){
   const [cmd,...a]=parts;
-  if(['選單','測試','測試選單','功能','我的帳號'].includes(cmd)&&a.length===0)return lb2Menu_(u);
+  if(['選單','測試','測試選單','功能','我的帳號'].includes(cmd)&&a.length===0)return lb2Menu_(u,uid);
   if(['出席狀態','簽到'].includes(cmd)){
     if(cmd==='簽到'&&a.length)lb2Fail_('組員簽到只能本人進行。');
     let t={group:u.group,name:u.name};
@@ -657,22 +658,27 @@ function lineBotCommand_(p){
     const uid=p.userId,ts=p.timestamp,sig=p.signature,raw=p.payload;
     const denied={success:false,error:'LINE 身分驗證未通過'};
     if(!/^[a-f0-9]{64}$/.test(secret)||!lb2Allowed_(props,uid)||
-      !Number.isSafeInteger(ts)||Math.abs(Date.now()-ts)>60000||typeof sig!=='string'||!/^[a-f0-9]{64}$/.test(sig)||typeof raw!=='string'||raw.length>8000)return denied;
+      !Number.isSafeInteger(ts)||Math.abs(Date.now()-ts)>60000||typeof sig!=='string'||!/^[a-f0-9]{64}$/.test(sig)||typeof raw!=='string'||raw.length>7100000)return denied;
     const expected=Utilities.computeHmacSha256Signature('17|lineBotCommand|'+ts+'|'+uid+'|'+raw,secret,Utilities.Charset.UTF_8).map(b=>('0'+(b&255).toString(16)).slice(-2)).join('');
     let diff=0;for(let i=0;i<64;i++)diff|=expected.charCodeAt(i)^sig.charCodeAt(i);
     if(diff!==0)return denied;
     const payload=JSON.parse(raw);
     if(!payload||typeof payload.text!=='string'||payload.text.length>3000||!Number.isSafeInteger(payload.eventTime)||Math.abs(Date.now()-payload.eventTime)>600000)return denied;
     const text=payload.text.trim();
+    if((raw.length>8000||payload.media)&&text!=='__HW_MEDIA__')return denied;
+    if(lbhwSpecial_(text)||CacheService.getScriptCache().get(lbhwKey_(uid))){
+      const homework=v2WithLock(()=>lbhwRoute_(uid,payload));
+      if(homework)return homework;
+    }
     if(/^解析測試[ \t\u3000]+/.test(text)){
       const u=lb2Actor_(uid),content=text.replace(/^解析測試[ \t\u3000]+/,'');
       lb2Require_(u,['admin','teacher','leader']);
       const r=lb2Natural_(u,uid,content,true);
-      return lb2Result_('17 LINE 聊天後端版本：17-public-r3\n'+(r?r.message:'未找到可操作的姓名或格式。請核對正式名單與組別。')+'\n此功能不會寫入資料。');
+      return lb2Result_('17 LINE 聊天後端版本：17-homework-pilot-r1\n'+(r?r.message:'未找到可操作的姓名或格式。請核對正式名單與組別。')+'\n此功能不會寫入資料。');
     }
     if(['LINE版本','系統版本','LINE 版本'].includes(text)){
       const u=lb2Actor_(uid);
-      return lb2Result_('17 LINE 聊天後端版本：17-public-r3\n目前帳號：'+u.group+' '+u.name+'\n權限：'+u.roles.map(r=>LB2_ROLES_[r]).join('、')+'\n正式寫入：'+(lb2Writes_(uid)?'已開啟':'未開啟'));
+      return lb2Result_('17 LINE 聊天後端版本：17-homework-pilot-r1\n目前帳號：'+u.group+' '+u.name+'\n權限：'+u.roles.map(r=>LB2_ROLES_[r]).join('、')+'\n正式寫入：'+(lb2Writes_(uid)?'已開啟':'未開啟'));
     }
     const match=/^(確認|取消) ([a-f0-9]{32})$/.exec(text);
     if(match)return v2WithLock(()=>lb2Confirm_(lb2Actor_(uid),uid,match[2],match[1]==='取消'));
@@ -701,7 +707,7 @@ function lineBotCommand_(p){
       }
       return lb2Help_(user,cmd);
     }
-    return lb2Read_(user,parts)||lb2Result_('請輸入「選單」查看可用功能。');
+    return lb2Read_(user,parts,uid)||lb2Result_('請輸入「選單」查看可用功能。');
   }catch(e){return e&&e.lb2Safe?lb2Result_(e.message,[],e.lb2Url||''):{success:false,error:'暫時無法完成操作，請稍後查詢正式資料。'};}
 }
 // 請在指定測試者完成唯讀/預覽測試後才由 Apps Script 擁有者手動執行。
@@ -734,4 +740,306 @@ function disableLineBotPublic(){
     props.deleteProperty('LINE_BOT_PUBLIC_WRITE_ENABLED');
     props.deleteProperty('LINE_BOT_PUBLIC_ENABLED');
   });
+}
+
+
+// LINE homework pilot. Uses the existing HomeworkSettings, original Drive folder and homework writer.
+const LBHW_TTL_=1800,LBHW_FILE_BYTES_=5*1024*1024;
+function lbhwKey_(uid){return 'LBHW_'+lineHash_(uid);}
+function lbhwEnabled_(uid){
+  const p=PropertiesService.getScriptProperties();
+  return lb2Allowed_(p,uid)&&p.getProperty('LINE_HOMEWORK_ENABLED')==='true'&&
+    (uid===p.getProperty('LINE_BOT_TEST_USER_ID')||p.getProperty('LINE_HOMEWORK_PUBLIC_ENABLED')==='true');
+}
+function enableLineHomeworkPilot(){PropertiesService.getScriptProperties().setProperty('LINE_HOMEWORK_ENABLED','true');}
+function enableLineHomeworkPublic(){v2WithLock(()=>{
+  const p=PropertiesService.getScriptProperties();
+  if(p.getProperty('LINE_HOMEWORK_ENABLED')!=='true')throw Error('請先開啟作業試點');
+  p.setProperty('LINE_HOMEWORK_PUBLIC_ENABLED','true');
+});}
+function disableLineHomeworkPublic(){PropertiesService.getScriptProperties().deleteProperty('LINE_HOMEWORK_PUBLIC_ENABLED');}
+function disableLineHomework(){v2WithLock(()=>{
+  const p=PropertiesService.getScriptProperties();p.deleteProperty('LINE_HOMEWORK_ENABLED');p.deleteProperty('LINE_HOMEWORK_PUBLIC_ENABLED');
+});}
+function lbhwConfig_(){
+  const sh=lb2SS_().getSheetByName('HomeworkSettings');
+  if(!sh||sh.getLastRow()<2)return [];
+  const rows=sh.getRange(2,1,sh.getLastRow()-1,Math.min(5,sh.getLastColumn())).getValues(),topics=[];
+  for(const r of rows){
+    const topic=String(r[0]||'').trim();if(!topic)continue;
+    let arr;
+    try{arr=r[2]?JSON.parse(String(r[2])):[];}catch(e){lb2Fail_('作業設定格式異常，請老師確認。');}
+    if(!Array.isArray(arr))lb2Fail_('作業題目設定異常，請老師確認。');
+    const questions=arr.map(q=>({q:String(q.q||'').trim(),type:q.type==='text'?'text':q.type==='radio'?'radio':'checkbox',required:!!q.required,opts:Array.isArray(q.opts)?q.opts.map(String):[],img:String(q.img||'')}));
+    // Original writer identifies question columns by header: reject collisions or formulas rather than corrupt core columns.
+    const headers=['時間戳記','組別','姓名','作業主題','心得內容','參考網址'],seen=new Set(headers);
+    for(const q of questions){
+      if(!q.q||seen.has(q.q)||q.q.startsWith('=')||q.q.length>1500||q.opts.some(x=>!x||x.length>500)||new Set(q.opts).size!==q.opts.length||q.opts.length>100||q.type!=='text'&&!q.opts.length)
+        lb2Fail_('作業「'+topic+'」的題目設定有重複或無效欄位，請老師確認。');
+      seen.add(q.q);
+    }
+    const minChars=Math.max(0,parseInt(r[1],10)||0),maxFiles=r[4]===''||r[4]===undefined?1:Math.max(0,parseInt(r[4],10)||0);
+    if(topics.some(c=>c.topic===topic))lb2Fail_('有重複作業主題，請老師確認。');
+    if(topic.length>80||questions.length>80||maxFiles>50)lb2Fail_('作業設定超出 LINE 試點支援範圍，請老師確認。');
+    topics.push({topic,minChars,showReflection:r[3]!=='N',questions,maxFiles});
+  }
+  return topics;
+}
+function lbhwSave_(uid,d){
+  d.at=Date.now();const raw=JSON.stringify(d);
+  if(Utilities.newBlob(raw).getBytes().length>85000)lb2Fail_('作業內容過長，請精簡後再試。');
+  CacheService.getScriptCache().put(lbhwKey_(uid),raw,LBHW_TTL_);
+}
+function lbhwLoad_(uid,u){
+  const raw=CacheService.getScriptCache().get(lbhwKey_(uid));if(!raw)return null;
+  const d=JSON.parse(raw);
+  if(d.binding!==u.bindingId||JSON.stringify(d.actor)!==JSON.stringify([u.group,u.name])||Date.now()-d.at>LBHW_TTL_*1000)return null;
+  return d;
+}
+function lbhwClear_(uid){CacheService.getScriptCache().remove(lbhwKey_(uid));}
+function lbhwButton_(label,cmd,d,...args){return lb2Button_(label,[cmd,d.id,...args].join('｜'));}
+function lbhwNew_(u,uid){
+  const topics=lbhwConfig_().map(c=>c.topic);
+  if(!topics.length)return lb2Result_('目前沒有設定作業主題。');
+  const d={id:Utilities.getUuid().replace(/-/g,''),actor:[u.group,u.name],binding:u.bindingId,stage:'topics',topics,page:0,paused:false};
+  lbhwSave_(uid,d);return lbhwShow_(d);
+}
+function lbhwShow_(d){
+  const b=(label,cmd,...a)=>lbhwButton_(label,cmd,d,...a);
+  const buttons=[];
+  if(d.stage==='topics'){
+    const start=d.page*8,items=d.topics.slice(start,start+8);
+    items.forEach((t,i)=>buttons.push(b(t.slice(0,20),'作業選主題',start+i)));
+    if(start>0)buttons.push(b('上一頁','作業頁',d.page-1));
+    if(start+8<d.topics.length)buttons.push(b('下一頁','作業頁',d.page+1));
+    buttons.push(b('取消作業','作業放棄'));
+    return lb2Result_('請選擇作業主題：\n'+items.map((t,i)=>(start+i+1)+'. '+t).join('\n'),buttons);
+  }
+  const title='作業：'+d.cfg.topic;
+  if(d.stage==='question'){
+    const q=d.cfg.questions[d.index],a=d.answers[d.index],selected=Array.isArray(a)?a:[];
+    let msg=title+'\n第 '+(d.index+1)+' / '+d.cfg.questions.length+' 題'+(q.required?'（必填）':'（選填）')+'\n'+q.q;
+    if(q.img&&/^https?:\/\//i.test(q.img))msg+='\n題目圖片：'+q.img;
+    if(q.type==='text'){
+      msg+='\n請直接輸入答案。'+(typeof a==='string'&&a?'\n目前答案：'+a:'');
+      if(typeof a==='string'&&a)buttons.push(b('保留答案','作業下一題',d.index));
+    }else{
+      msg+='\n'+q.opts.map((o,i)=>(i+1)+'. '+(selected.includes(i)?'✓ ':'')+o).join('\n');
+      if(q.type==='radio')msg+='\n請按選項或輸入選項編號。';
+      else msg+='\n可輸入多個編號，例如 1 3；也可逐一點選，完成後按下一題。';
+      // Long option lists can always be answered by number, without hidden choices.
+      if(q.opts.length<=8)q.opts.forEach((o,i)=>buttons.push(b((selected.includes(i)?'✓ ':'')+(i+1)+'. '+o.slice(0,15),'作業選項',d.index,i)));
+      if(q.type==='checkbox')buttons.push(b('下一題','作業下一題',d.index));
+    }
+    if(!q.required)buttons.push(b('略過','作業略過',d.index));
+    if(d.index>0)buttons.push(b('上一題','作業上一題'));
+    buttons.push(b('取消作業','作業放棄'));
+    if(msg.length>4400)lb2Fail_('題目文字過長，請由原網站查看。');
+    return lb2Result_(msg,buttons);
+  }
+  if(d.stage==='reflection'){
+    const n=d.reflection.length;
+    buttons.push(b('完成心得','作業心得完成'),b('清除心得','作業清除心得'));
+    if(d.cfg.questions.length)buttons.push(b('上一題','作業上一題'));
+    buttons.push(b('取消作業','作業放棄'));
+    return lb2Result_(title+'\n請直接輸入心得，可分多則接續。\n至少 '+d.cfg.minChars+' 字，目前 '+n+' 字。'+(n?'\n'+d.reflection.slice(-1000):'')+'\n完成後請按「完成心得」。',buttons);
+  }
+  if(d.stage==='files'){
+    if(d.cfg.maxFiles>0)buttons.push(b('完成附件','作業附件完成'));
+    if(d.files.length)buttons.push(b('移除最後一個','作業移除附件'));
+    if(d.cfg.showReflection||d.cfg.questions.length)buttons.push(b('上一步','作業上一題'));
+    buttons.push(b('取消作業','作業放棄'));
+    return lb2Result_(title+'\n附件 '+d.files.length+' / '+d.cfg.maxFiles+' 個（選填）。\n可直接傳送照片、檔案或貼上連結，每個檔案上限 5 MB。\n上傳到原作業 Drive 資料夾，完成後按「完成附件」。'+(d.files.length?'\n'+d.files.map((f,i)=>(i+1)+'. '+f.name).join('\n'):'')+'\n注意：取消草稿不會自動刪除已上傳至 Drive 的檔案。',buttons);
+  }
+  if(d.stage==='review'){
+    const review=title+'\n繳交人：'+d.actor.join(' ')+'\n'+(d.cfg.showReflection?'心得：\n'+d.reflection+'\n':'')+d.cfg.questions.map((q,i)=>q.q+'：'+lbhwAnswer_(q,d.answers[i])).join('\n')+'\n附件：'+(d.files.length?d.files.map((f,i)=>(i+1)+'. '+f.name).join('\n'):'無')+'\n'+(d.writeEnabled?'確認後將寫入原試算表。':'目前為預覽模式，不會寫入作業。');
+    // Long reviews are not truncated; the draft can be reviewed in separate numbered pages.
+    const chunks=lbhwReviewChunks_(review),page=Math.min(d.reviewPage||0,chunks.length-1);
+    buttons.push(lb2Button_('確認繳交','確認作業 '+d.token),b('修改內容','作業修改'));
+    if(page>0)buttons.push(b('上一頁','作業預覽頁',page-1));
+    if(page+1<chunks.length)buttons.push(b('下一頁','作業預覽頁',page+1));
+    buttons.push(b('暫停作業','作業暫停'),b('取消作業','作業放棄'));
+    return lb2Result_('繳交確認（'+(page+1)+'/'+chunks.length+'）\n'+chunks[page],buttons);
+  }
+  lb2Fail_('作業草稿已失效，請重新操作。');
+}
+function lbhwReviewChunks_(s){
+  const chunks=[];for(let i=0;i<s.length;i+=3300)chunks.push(s.slice(i,i+3300));
+  return chunks.length?chunks:[''];
+}
+function lbhwAnswer_(q,a){
+  if(q.type==='text')return typeof a==='string'&&a?a:'未作答';
+  return Array.isArray(a)&&a.length?a.map(i=>q.opts[i]).join(', '):'未作答';
+}
+function lbhwValidate_(d){
+  if(!d.cfg||!d.answers||!d.files||!Array.isArray(d.answers)||!Array.isArray(d.files))lb2Fail_('作業草稿不完整。');
+  if(d.cfg.showReflection&&d.reflection.trim().length<d.cfg.minChars)lb2Fail_('心得字數不足 '+d.cfg.minChars+' 字。');
+  d.cfg.questions.forEach((q,i)=>{
+    const a=d.answers[i];
+    if(q.type==='text'){
+      if(typeof a!=='string'||a.length>3000||q.required&&!a.trim())lb2Fail_('第 '+(i+1)+' 題尚未完成。');
+    }else if(!Array.isArray(a)||a.some(n=>!Number.isInteger(n)||n<0||n>=q.opts.length)||new Set(a).size!==a.length||q.type==='radio'&&a.length>1||q.required&&!a.length)lb2Fail_('第 '+(i+1)+' 題尚未完成。');
+  });
+  if(d.files.length>d.cfg.maxFiles||d.files.some(f=>!f||!/^https?:\/\//i.test(f.url)||f.url.length>1200))lb2Fail_('附件數量或網址有誤。');
+}
+function lbhwFresh_(d){
+  const cfg=lbhwConfig_().find(c=>c.topic===d.cfg.topic);
+  if(!cfg||JSON.stringify(cfg)!==JSON.stringify(d.cfg))lb2Fail_('作業設定已變更，請回到交作業重新選擇主題。');
+}
+function lbhwNext_(uid,d){
+  if(d.stage==='question'&&d.index+1<d.cfg.questions.length){d.index++;}
+  else if(d.stage==='question'){
+    d.stage=d.cfg.showReflection?'reflection':d.cfg.maxFiles?'files':'review';
+  }else if(d.stage==='reflection'){d.stage=d.cfg.maxFiles?'files':'review';}
+  else if(d.stage==='files')d.stage='review';
+  if(d.stage==='review'){lbhwValidate_(d);d.token=Utilities.getUuid().replace(/-/g,'');d.reviewPage=0;d.writeEnabled=lb2Writes_(uid);}
+  lbhwSave_(uid,d);return lbhwShow_(d);
+}
+function lbhwBack_(d){
+  if(d.stage==='question'){if(d.index>0)d.index--;return;}
+  if(d.stage==='files'&&d.cfg.showReflection){d.stage='reflection';return;}
+  if(d.cfg.questions.length){d.stage='question';d.index=d.cfg.questions.length-1;}
+}
+function lbhwSubmit_(u,uid,d,token){
+  if(!d||d.paused||d.stage!=='review'||d.token!==token)lb2Fail_('作業確認已失效，請重新預覽。');
+  lbhwFresh_(d);lbhwValidate_(d);
+  if(d.uploading)lb2Fail_('附件仍在處理，請稍後再試。');
+  if(d.writeEnabled!==lb2Writes_(uid))lb2Fail_('寫入模式已變更，請重新預覽。');
+  if(!lb2Writes_(uid)){lbhwClear_(uid);return lb2Result_('作業預覽測試成功；正式寫入未開放，未新增作業資料。');}
+  const sh=lb2ReceiptSheet_();
+  if(sh.getLastRow()>1&&sh.getRange(2,1,sh.getLastRow()-1,1).createTextFinder(token).matchEntireCell(true).findNext())lb2Fail_('本次繳交已受理，請查詢正式資料，勿重複送出。');
+  const summary='繳交作業：'+d.cfg.topic+'；附件 '+d.files.length+' 個';
+  const args=d.cfg.questions.map((q,i)=>({question:q.q,answer:attendanceText_(lbhwAnswer_(q,d.answers[i]))}));
+  const answerNotes=d.cfg.questions.map((q,i)=>{const value=lbhwAnswer_(q,d.answers[i]);return value==='未作答'?'':'\n['+q.q+'] '+value;}).filter(Boolean).join('');
+  sh.appendRow([token,new Date(),u.group,u.name,'繳交作業',attendanceText_(summary),'處理中']);const row=sh.getLastRow();SpreadsheetApp.flush();lbhwClear_(uid);
+  try{
+    const r=handleSubmitHomework({group:u.group,name:u.name,topic:d.cfg.topic,reflection:attendanceText_((d.cfg.showReflection?d.reflection:'')+(answerNotes?'\n\n--- 勾選題回報 ---'+answerNotes:'')),url:d.files.map(f=>f.url).join(', '),answersJson:JSON.stringify(args)});
+    if(!r||!r.success)throw Error('homework result uncertain');
+    SpreadsheetApp.flush();sh.getRange(row,7).setValue('成功');SpreadsheetApp.flush();
+    return lb2Result_('作業繳交成功！\n'+d.cfg.topic+'\n時間：'+(r.time||lb2Date_())+'\n附件 '+d.files.length+' 個。');
+  }catch(e){try{sh.getRange(row,7).setValue('待人工核對');SpreadsheetApp.flush();}catch(_){}return lb2Result_('繳交結果尚未確認，請先查詢網站作業紀錄或聯絡老師，勿重複送出。');}
+}
+function lbhwMedia_(u,uid,d,media){
+  if(!d||d.paused||d.stage!=='files'||d.id!==media.draftId)lb2Fail_('附件上傳已逾時，請重新開啟交作業。');
+  lbhwFresh_(d);
+  if(d.files.some(f=>f.messageId===media.messageId))return lbhwShow_(d);
+  if((d.failedMedia||[]).includes(media.messageId))lb2Fail_('這個附件先前處理結果不明，請聯絡老師。');
+  if(d.uploading)lb2Fail_('已有附件處理中，請稍後確認。');
+  if(d.files.length>=d.cfg.maxFiles)lb2Fail_('附件已達作業設定上限。');
+  if(!lb2Writes_(uid))lb2Fail_('目前是作業預覽模式，正式附件上傳未開放。');
+  if(typeof media.messageId!=='string'||!/^\d{1,40}$/.test(media.messageId)||typeof media.data!=='string'||media.data.length>Math.ceil(LBHW_FILE_BYTES_/3)*4||media.data.length%4!==0||!/^[A-Za-z0-9+/]*={0,2}$/.test(media.data))lb2Fail_('檔案格式或大小不符。');
+  const bytes=(media.data.length/4)*3-(media.data.endsWith('==')?2:media.data.endsWith('=')?1:0);
+  if(!bytes||bytes>LBHW_FILE_BYTES_)lb2Fail_('單一檔案不得超過 5 MB。');
+  const name=String(media.name||'LINE_'+media.messageId).replace(/[\x00-\x1f\x7f/\\]/g,'_').slice(0,180);
+  const mime=/^[a-zA-Z0-9][a-zA-Z0-9.+-]*\/[a-zA-Z0-9][a-zA-Z0-9.+-]*$/.test(media.mime||'')?media.mime:'application/octet-stream';
+  // Persist a marker first; never auto-retry an ambiguous Drive create.
+  d.uploading=media.messageId;lbhwSave_(uid,d);
+  let r;
+  try{r=handleFileUpload({fileName:name,mimeType:mime,base64Data:media.data});}catch(e){}
+  if(!r||!r.success||!/^https?:\/\//i.test(r.url||'')){
+    d.failedMedia=[...(d.failedMedia||[]),media.messageId];d.uploading='';lbhwSave_(uid,d);
+    return lb2Result_('檔案未成功加入作業，請確認 Drive 資料夾權限。已上傳內容可能仍留在 Drive，請勿重複傳送相同檔案，若有疑問請聯絡老師。',[lb2Button_('回到作業','交作業')]);
+  }
+  d.files.push({name,url:r.url,messageId:media.messageId});d.uploading='';lbhwSave_(uid,d);return lbhwShow_(d);
+}
+function lbhwSpecial_(text){return /^(交作業$|作業(?:選主題|頁|選項|下一題|略過|上一題|心得完成|清除心得|附件完成|移除附件|修改|預覽頁|暫停|放棄|重新開始|內容)(?:｜|$)|確認作業 |__HW_MEDIA)/.test(text)||text==='取消作業';}
+function lbhwRoute_(uid,payload){
+  const text=payload.text.trim(),special=lbhwSpecial_(text);
+  const raw=CacheService.getScriptCache().get(lbhwKey_(uid));
+  if(!special&&!raw)return null;
+  if(!lbhwEnabled_(uid)){
+    if(text==='__HW_MEDIA_CHECK__')return {success:true,silent:true};
+    if(special)return lb2Result_('LINE 交作業目前尚未開放。');
+    return null;
+  }
+  const u=lb2Actor_(uid);let d=lbhwLoad_(uid,u);
+  if(text==='交作業'){
+    const c=CacheService.getScriptCache();c.remove(lb2GuideKey_(uid));c.remove(lb2PendingKey_(uid));
+    if(!d)return lbhwNew_(u,uid);
+    d.paused=false;lbhwSave_(uid,d);return lbhwShow_(d);
+  }
+  if(text==='__HW_MEDIA_CHECK__'){
+    if(!d||d.paused||d.stage!=='files')return lb2Result_('請先選擇交作業，進入附件步驟後再傳送照片或檔案。');
+    if(!lb2Writes_(uid))return lb2Result_('目前為預覽模式，附件正式上傳未開放。');
+    lbhwFresh_(d);
+    if(d.uploading)return lb2Result_('有附件尚在處理，請稍後再試。');
+    if(d.files.length>=d.cfg.maxFiles)return lb2Result_('附件數量已達上限。');
+    return {...lb2Result_('可以上傳附件。'),uploadAllowed:true,draftId:d.id};
+  }
+  if(text==='__HW_MEDIA__')return lbhwMedia_(u,uid,d,payload.media||{});
+  if(text==='取消作業'&&d){lbhwClear_(uid);return lb2Result_('作業草稿已取消，未繳交；已上傳到 Drive 的檔案不會自動刪除。');}
+  if(!d||d.paused){if(special)lb2Fail_('沒有進行中的作業，請先輸入「交作業」。');return null;}
+  const confirm=/^確認作業 ([a-f0-9]{32})$/.exec(text);
+  if(confirm)return lbhwSubmit_(u,uid,d,confirm[1]);
+  // A normal menu command explicitly pauses homework; resuming never loses the existing draft.
+  if(!special&&/^(?:選單|測試|測試選單|功能|我的帳號|簽到|出席狀態|最新公告|組員名單|組別清單|考試狀態|加分|批次加分|請假|修改出席|發布公告|設定考試|考試時間|關閉考試|立即開考|LINE版本|LINE 版本|系統版本)(?:$|[|｜ 　])|^【(?:加分回報|批次加分)】|^(確認|取消) [a-f0-9]{32}$/.test(text)){
+    d.paused=true;lbhwSave_(uid,d);return null;
+  }
+  if(text==='取消作業'){lbhwClear_(uid);return lb2Result_('作業草稿已取消，未繳交；已上傳到 Drive 的檔案不會自動刪除。');}
+  const [cmd,id,...a]=text.split('｜');
+  if(special&&id!==d.id&&cmd!=='作業內容')lb2Fail_('作業按鈕已失效，請輸入「交作業」重新開啟。');
+  if(cmd==='作業暫停'){d.paused=true;lbhwSave_(uid,d);return lb2Result_('草稿已暫停，30 分鐘內輸入「交作業」可繼續。');}
+  if(cmd==='作業放棄'){lbhwClear_(uid);return lb2Result_('作業草稿已取消，未繳交；已上傳到 Drive 的檔案不會自動刪除。');}
+  if(cmd==='作業重新開始'){lbhwClear_(uid);return lbhwNew_(u,uid);}
+  if(d.stage==='topics'){
+    if(/^\d+$/.test(text)&&!special){const i=Number(text)-1;return lbhwRoute_(uid,{text:'作業選主題｜'+d.id+'｜'+i});}
+    if(cmd==='作業頁'){const page=Number(a[0]);if(!Number.isInteger(page)||page<0||page*8>=d.topics.length)lb2Fail_('頁碼無效。');d.page=page;lbhwSave_(uid,d);return lbhwShow_(d);}
+    if(cmd!=='作業選主題')return lbhwShow_(d);
+    const i=Number(a[0]),cfg=lbhwConfig_().find(c=>c.topic===d.topics[i]);
+    if(!Number.isInteger(i)||!cfg)lb2Fail_('作業主題已變更，請重新選擇。');
+    d.cfg=cfg;d.answers=cfg.questions.map(q=>q.type==='text'?'':[]);d.index=0;d.reflection='';d.files=[];d.topics=[];
+    d.stage=cfg.questions.length?'question':cfg.showReflection?'reflection':cfg.maxFiles?'files':'review';
+    if(d.stage==='review'){d.token=Utilities.getUuid().replace(/-/g,'');d.writeEnabled=lb2Writes_(uid);d.reviewPage=0;}
+    lbhwSave_(uid,d);return lbhwShow_(d);
+  }
+  lbhwFresh_(d);
+  if(cmd==='作業上一題'){lbhwBack_(d);lbhwSave_(uid,d);return lbhwShow_(d);}
+  if(d.stage==='question'){
+    const q=d.cfg.questions[d.index],prior=d.answers[d.index];
+    if(['作業選項','作業下一題','作業略過'].includes(cmd)&&Number(a[0])!==d.index)lb2Fail_('這是上一題的按鈕，請重新開啟作業。');
+    if(cmd==='作業略過'){if(q.required)lb2Fail_('此題必填。');d.answers[d.index]=q.type==='text'?'':[];return lbhwNext_(uid,d);}
+    if(cmd==='作業下一題'){
+      if(q.required&&(!prior||!prior.length))lb2Fail_('此題必填。');
+      return lbhwNext_(uid,d);
+    }
+    if(cmd==='作業選項'){
+      const i=Number(a[1]);if(q.type==='text'||!Number.isInteger(i)||i<0||i>=q.opts.length)lb2Fail_('選項無效。');
+      if(q.type==='radio'){d.answers[d.index]=[i];return lbhwNext_(uid,d);}
+      d.answers[d.index]=prior.includes(i)?prior.filter(n=>n!==i):[...prior,i].sort((x,y)=>x-y);
+      lbhwSave_(uid,d);return lbhwShow_(d);
+    }
+    if(special&&cmd!=='作業內容')lb2Fail_('請回答目前的題目。');
+    const answer=cmd==='作業內容'?text.slice('作業內容｜'.length):text;
+    if(q.type==='text'){if(!answer.trim())lb2Fail_('請輸入答案。');d.answers[d.index]=answer.trim();return lbhwNext_(uid,d);}
+    const normalized=answer.replace(/[０-９]/g,c=>String(c.charCodeAt(0)-65296));
+    if(!/^\d+(?:[\s,，、]+\d+)*$/.test(normalized))lb2Fail_('請輸入選項編號，例如 1 或 1 3。');
+    const values=[...new Set(normalized.split(/[\s,，、]+/).map(n=>+n-1))];
+    if(values.some(i=>i<0||i>=q.opts.length)||q.type==='radio'&&values.length!==1)lb2Fail_('選項不正確。');
+    d.answers[d.index]=values;return lbhwNext_(uid,d);
+  }
+  if(d.stage==='reflection'){
+    if(cmd==='作業心得完成'){if(d.reflection.trim().length<d.cfg.minChars)lb2Fail_('心得字數不足 '+d.cfg.minChars+' 字。');return lbhwNext_(uid,d);}
+    if(cmd==='作業清除心得'){d.reflection='';lbhwSave_(uid,d);return lbhwShow_(d);}
+    if(special&&cmd!=='作業內容')lb2Fail_('請先完成心得。');
+    const content=cmd==='作業內容'?text.slice('作業內容｜'.length):text;
+    d.reflection+=(d.reflection?'\n':'')+content;lbhwSave_(uid,d);return lbhwShow_(d);
+  }
+  if(d.stage==='files'){
+    if(d.uploading)lb2Fail_('附件尚在處理，請稍後再操作。');
+    if(cmd==='作業附件完成')return lbhwNext_(uid,d);
+    if(cmd==='作業移除附件'){d.files.pop();lbhwSave_(uid,d);return lbhwShow_(d);}
+    if(!/^https?:\/\/[^\s,]+$/i.test(text)||text.length>1200)lb2Fail_('請傳送照片、檔案、完整網址，或按「完成附件」。');
+    if(d.files.length>=d.cfg.maxFiles)lb2Fail_('附件已達作業設定上限。');
+    d.files.push({name:text.slice(0,80),url:text});lbhwSave_(uid,d);return lbhwShow_(d);
+  }
+  if(d.stage==='review'){
+    if(cmd==='作業預覽頁'){d.reviewPage=Number(a[0])||0;if(d.reviewPage<0)d.reviewPage=0;lbhwSave_(uid,d);return lbhwShow_(d);}
+    if(cmd==='作業修改'){
+      d.token='';d.index=0;d.stage=d.cfg.questions.length?'question':d.cfg.showReflection?'reflection':d.cfg.maxFiles?'files':'review';
+      if(d.stage==='review'){d.token=Utilities.getUuid().replace(/-/g,'');d.writeEnabled=lb2Writes_(uid);}
+      lbhwSave_(uid,d);return lbhwShow_(d);
+    }
+    return lbhwShow_(d);
+  }
+  return null;
 }
