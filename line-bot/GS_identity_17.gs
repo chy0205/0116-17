@@ -676,11 +676,11 @@ function lineBotCommand_(p){
       const u=lb2Actor_(uid),content=text.replace(/^解析測試[ \t\u3000]+/,'');
       lb2Require_(u,['admin','teacher','leader']);
       const r=lb2Natural_(u,uid,content,true);
-      return lb2Result_('17 LINE 聊天後端版本：17-homework-manage-r1\n'+(r?r.message:'未找到可操作的姓名或格式。請核對正式名單與組別。')+'\n此功能不會寫入資料。');
+      return lb2Result_('17 LINE 聊天後端版本：17-homework-manage-r2\n'+(r?r.message:'未找到可操作的姓名或格式。請核對正式名單與組別。')+'\n此功能不會寫入資料。');
     }
     if(['LINE版本','系統版本','LINE 版本'].includes(text)){
       const u=lb2Actor_(uid);
-      return lb2Result_('17 LINE 聊天後端版本：17-homework-manage-r1\n目前帳號：'+u.group+' '+u.name+'\n權限：'+u.roles.map(r=>LB2_ROLES_[r]).join('、')+'\n正式寫入：'+(lb2Writes_(uid)?'已開啟':'未開啟'));
+      return lb2Result_('17 LINE 聊天後端版本：17-homework-manage-r2\n目前帳號：'+u.group+' '+u.name+'\n權限：'+u.roles.map(r=>LB2_ROLES_[r]).join('、')+'\n正式寫入：'+(lb2Writes_(uid)?'已開啟':'未開啟'));
     }
     const match=/^(確認|取消) ([a-f0-9]{32})$/.exec(text);
     if(match)return v2WithLock(()=>lb2Confirm_(lb2Actor_(uid),uid,match[2],match[1]==='取消'));
@@ -1275,7 +1275,8 @@ function lbhwaWebSettingsGuard_(configs,revision){
   const sh=lb2SS_().getSheetByName('HomeworkSettings');
   const rows=sh&&sh.getLastRow()>1?sh.getRange(2,1,sh.getLastRow()-1,Math.min(5,sh.getLastColumn())).getValues():[];
   const current=rows.filter(r=>String(r[0]||'').trim()).map(r=>({topic:String(r[0]).trim(),minChars:parseInt(r[1],10)||0,questions:r[2]?JSON.parse(String(r[2])):[],showReflection:r[3]!=='N',maxFiles:r[4]===undefined||r[4]===''?1:parseInt(r[4],10)}));
-  if(!revision||revision!==lbhwaRevision_(current))throw Error('作業設定已變更或網站版本過舊，請重新載入作業設定後再儲存。');
+  // The existing HTML does not send a revision. Accept its original save flow, but never allow a missing managed topic to be deleted.
+  if(revision&&revision!==lbhwaRevision_(current))throw Error('作業設定已變更，請重新載入作業設定後再儲存。');
   const names=new Set();
   for(const c of configs){const t=String(c.topic||'').trim();if(!t||names.has(t))throw Error('作業名稱空白或重複。');names.add(t);}
   for(const c of current)if(!names.has(c.topic)&&lbhwaProps_().getProperty(lbhwaPolicyKey_(c.topic)))throw Error('「'+c.topic+'」由 LINE 管理，請使用停止繳交，避免刪除或更名後遺留資料。');
