@@ -2154,16 +2154,12 @@
             }
         }
 
-        let homeworkEditorRevision = '';
-        function homeworkOpenNow(cfg) { return cfg && cfg.closed !== true && cfg.accepting !== false && (!cfg.deadline || Date.now() <= Date.parse(cfg.deadline.replace(' ', 'T') + ':59+08:00')); }
-        function homeworkStudentOption(cfg) { const open = homeworkOpenNow(cfg); const opt = new Option(cfg.topic + (open ? (cfg.deadline ? '（截止 ' + cfg.deadline + '）' : '') : '（停止繳交）'), cfg.topic); opt.disabled = !open; return opt; }
         async function loadQuestionsView() {
             try {
                 toast("載入題目設定...");
                 const res = await fetch(`${APPS_SCRIPT_URL}?action=getHomeworkConfig`);
                 const r = await res.json();
                 if (r.success) {
-                    homeworkEditorRevision = r.homeworkRevision || '';
                     renderHomeworkConfigUI(r.data || []);
                 }
             } catch (e) { toast("載入題目失敗", true); }
@@ -2916,15 +2912,13 @@
             try {
                 const res = await fetch(APPS_SCRIPT_URL, {
                     method: 'POST',
-                    body: JSON.stringify({ action: 'updateHomeworkSettings', config: JSON.stringify(data), homeworkRevision: homeworkEditorRevision })
+                    body: JSON.stringify({ action: 'updateHomeworkSettings', config: JSON.stringify(data) })
                 });
                 const r = await res.json();
                 if (r.success) {
-                    homeworkEditorRevision = '';
                     toast("題目設定已同步！");
                     fetchHomeworkConfig();
-                    loadQuestionsView();
-                } else toast(r.error || '作業設定未儲存', true);
+                }
             } catch (e) { toast("設定同步失敗", true); } finally { btn.disabled = false; }
         }
 
@@ -2936,7 +2930,7 @@
                     cachedHomeworkConfig = JSON.parse(cached);
                     if (select) {
                         select.innerHTML = '<option value="" disabled selected>請選擇作業主題</option>';
-                        cachedHomeworkConfig.forEach(cfg => select.add(homeworkStudentOption(cfg)));
+                        cachedHomeworkConfig.forEach(cfg => select.add(new Option(cfg.topic, cfg.topic)));
                     }
                 } catch (e) {}
             }
@@ -2949,7 +2943,7 @@
                     if (select) {
                         const currentVal = select.value;
                         select.innerHTML = '<option value="" disabled selected>請選擇作業主題</option>';
-                        cachedHomeworkConfig.forEach(cfg => select.add(homeworkStudentOption(cfg)));
+                        cachedHomeworkConfig.forEach(cfg => select.add(new Option(cfg.topic, cfg.topic)));
                         if (currentVal) select.value = currentVal;
                     }
                 } else if (!cachedHomeworkConfig.length && select) {
@@ -2969,7 +2963,7 @@
             const dynamicContainer = document.getElementById('homework-dynamic-question-container');
 
             if (cfg) {
-                hint.innerText = (cfg.showReflection ? `(最少需寫 ${cfg.minChars} 字)` : "") + (cfg.deadline ? ` 截止：${cfg.deadline}` : "") + (!homeworkOpenNow(cfg) ? "（停止繳交）" : "");
+                hint.innerText = cfg.showReflection ? `(最少需寫 ${cfg.minChars} 字)` : "";
                 document.getElementById('homework-reflection-area').style.display = cfg.showReflection ? 'block' : 'none';
 
                 // 動態處理檔案上傳設定
@@ -3179,7 +3173,6 @@
             const cfg = cachedHomeworkConfig.find(c => c.topic === topic);
 
             if (!topic) return toast("請選擇作業主題", true);
-            if (!homeworkOpenNow(cfg)) return toast('此作業已停止繳交或超過截止時間，請重新載入。', true);
             if (cfg && cfg.showReflection && reflection.length < cfg.minChars) return toast(`字數不足 ${cfg.minChars} 字唷！`, true);
 
             let allChoicesText = "";
