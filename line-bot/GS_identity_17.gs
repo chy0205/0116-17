@@ -44,7 +44,7 @@ function lb2Date_(){return Utilities.formatDate(new Date(),'Asia/Taipei','yyyy/M
 function lb2SS_(){return SpreadsheetApp.openById(SPREADSHEET_ID);}
 function lb2Allowed_(props,uid){
   const tester=props.getProperty('LINE_BOT_TEST_USER_ID')||'';
-  return typeof uid==='string'&&/^U[0-9a-f]{32}$/.test(uid)&&/^U[0-9a-f]{32}$/.test(tester)&&uid===tester;
+  return typeof uid==='string'&&/^U[0-9a-f]{32}$/.test(uid)&&/^U[0-9a-f]{32}$/.test(tester)&&(uid===tester||props.getProperty('LINE_BOT_PUBLIC_ENABLED')==='true');
 }
 function lb2Actor_(uid){
   const props=PropertiesService.getScriptProperties();
@@ -223,7 +223,8 @@ function lb2Plan_(u,parts){
 function lb2PendingKey_(uid){return 'LB2_PENDING_'+lineHash_(uid);}
 function lb2Writes_(uid){
   const props=PropertiesService.getScriptProperties();
-  return lb2Allowed_(props,uid)&&props.getProperty('LINE_BOT_WRITE_ENABLED')==='true';
+  if(!lb2Allowed_(props,uid))return false;
+  return uid===props.getProperty('LINE_BOT_TEST_USER_ID')?props.getProperty('LINE_BOT_WRITE_ENABLED')==='true':props.getProperty('LINE_BOT_PUBLIC_ENABLED')==='true'&&props.getProperty('LINE_BOT_PUBLIC_WRITE_ENABLED')==='true';
 }
 function lb2Preview_(u,uid,parts){
   const plan=lb2Plan_(u,parts),token=Utilities.getUuid().replace(/-/g,'');
@@ -666,11 +667,11 @@ function lineBotCommand_(p){
       const u=lb2Actor_(uid),content=text.replace(/^解析測試[ \t\u3000]+/,'');
       lb2Require_(u,['admin','teacher','leader']);
       const r=lb2Natural_(u,uid,content,true);
-      return lb2Result_('17 LINE 聊天後端版本：17-pilot-r1\n'+(r?r.message:'未找到可操作的姓名或格式。請核對正式名單與組別。')+'\n此功能不會寫入資料。');
+      return lb2Result_('17 LINE 聊天後端版本：17-public-r2\n'+(r?r.message:'未找到可操作的姓名或格式。請核對正式名單與組別。')+'\n此功能不會寫入資料。');
     }
     if(['LINE版本','系統版本','LINE 版本'].includes(text)){
       const u=lb2Actor_(uid);
-      return lb2Result_('17 LINE 聊天後端版本：17-pilot-r1\n目前帳號：'+u.group+' '+u.name+'\n權限：'+u.roles.map(r=>LB2_ROLES_[r]).join('、')+'\n正式寫入：'+(lb2Writes_(uid)?'已開啟':'未開啟'));
+      return lb2Result_('17 LINE 聊天後端版本：17-public-r2\n目前帳號：'+u.group+' '+u.name+'\n權限：'+u.roles.map(r=>LB2_ROLES_[r]).join('、')+'\n正式寫入：'+(lb2Writes_(uid)?'已開啟':'未開啟'));
     }
     const match=/^(確認|取消) ([a-f0-9]{32})$/.exec(text);
     if(match)return v2WithLock(()=>lb2Confirm_(lb2Actor_(uid),uid,match[2],match[1]==='取消'));
@@ -706,4 +707,30 @@ function lineBotCommand_(p){
 function enableLineBotPilotWrites(){PropertiesService.getScriptProperties().setProperty('LINE_BOT_WRITE_ENABLED','true');}
 function disableLineBotPilotWrites(){PropertiesService.getScriptProperties().deleteProperty('LINE_BOT_WRITE_ENABLED');}
 
-// 十七期第一階段僅指定帳號，暫不提供多人開關。正式寫入預設關閉。
+// 十七期多人模式：讀取與寫入分開設定，原試點開關不受影響。
+function enableLineBotPublicRead(){
+  v2WithLock(()=>{
+    const props=PropertiesService.getScriptProperties();
+    if(props.getProperty('LINE_BOT_PUBLIC_ENABLED')!=='true'){
+      props.deleteProperty('LINE_BOT_PUBLIC_WRITE_ENABLED');
+      props.setProperty('LINE_BOT_PUBLIC_ENABLED','true');
+    }
+  });
+}
+function enableLineBotPublicWrites(){
+  v2WithLock(()=>{
+    const props=PropertiesService.getScriptProperties();
+    if(props.getProperty('LINE_BOT_PUBLIC_ENABLED')!=='true')throw Error('請先執行 enableLineBotPublicRead');
+    props.setProperty('LINE_BOT_PUBLIC_WRITE_ENABLED','true');
+  });
+}
+function disableLineBotPublicWrites(){
+  v2WithLock(()=>PropertiesService.getScriptProperties().deleteProperty('LINE_BOT_PUBLIC_WRITE_ENABLED'));
+}
+function disableLineBotPublic(){
+  v2WithLock(()=>{
+    const props=PropertiesService.getScriptProperties();
+    props.deleteProperty('LINE_BOT_PUBLIC_WRITE_ENABLED');
+    props.deleteProperty('LINE_BOT_PUBLIC_ENABLED');
+  });
+}
