@@ -127,6 +127,7 @@ function lb2Users_(){
 function lb2Menu_(u,uid){
   const labels=['我的帳號','出席狀態','簽到','最新公告'];
   if(uid&&lbhwEnabled_(uid))labels.push('交作業');
+  if(uid&&lbhwaManageEnabled_(uid))labels.push(lbhwaAdmin_(u)?'設定作業':'作業紀錄');
   if(u.roles.some(r=>['admin','teacher'].includes(r)))labels.push('考試狀態');
   if(lb2IsStaff_(u))labels.push('組員名單','請假','修改出席','加分','批次加分');
   if(u.roles.some(r=>['admin','teacher'].includes(r)))labels.push('發布公告','設定考試');
@@ -666,6 +667,7 @@ function lineBotCommand_(p){
     if(!payload||typeof payload.text!=='string'||payload.text.length>3000||!Number.isSafeInteger(payload.eventTime)||Math.abs(Date.now()-payload.eventTime)>600000)return denied;
     const text=payload.text.trim();
     if((raw.length>8000||payload.media)&&text!=='__HW_MEDIA__')return denied;
+    if(lbhwaSpecial_(text))return v2WithLock(()=>lbhwaRoute_(uid,text));
     if(lbhwSpecial_(text)||CacheService.getScriptCache().get(lbhwKey_(uid))){
       const homework=v2WithLock(()=>lbhwRoute_(uid,payload));
       if(homework)return homework;
@@ -674,11 +676,11 @@ function lineBotCommand_(p){
       const u=lb2Actor_(uid),content=text.replace(/^解析測試[ \t\u3000]+/,'');
       lb2Require_(u,['admin','teacher','leader']);
       const r=lb2Natural_(u,uid,content,true);
-      return lb2Result_('17 LINE 聊天後端版本：17-homework-pilot-r1\n'+(r?r.message:'未找到可操作的姓名或格式。請核對正式名單與組別。')+'\n此功能不會寫入資料。');
+      return lb2Result_('17 LINE 聊天後端版本：17-homework-manage-r1\n'+(r?r.message:'未找到可操作的姓名或格式。請核對正式名單與組別。')+'\n此功能不會寫入資料。');
     }
     if(['LINE版本','系統版本','LINE 版本'].includes(text)){
       const u=lb2Actor_(uid);
-      return lb2Result_('17 LINE 聊天後端版本：17-homework-pilot-r1\n目前帳號：'+u.group+' '+u.name+'\n權限：'+u.roles.map(r=>LB2_ROLES_[r]).join('、')+'\n正式寫入：'+(lb2Writes_(uid)?'已開啟':'未開啟'));
+      return lb2Result_('17 LINE 聊天後端版本：17-homework-manage-r1\n目前帳號：'+u.group+' '+u.name+'\n權限：'+u.roles.map(r=>LB2_ROLES_[r]).join('、')+'\n正式寫入：'+(lb2Writes_(uid)?'已開啟':'未開啟'));
     }
     const match=/^(確認|取消) ([a-f0-9]{32})$/.exec(text);
     if(match)return v2WithLock(()=>lb2Confirm_(lb2Actor_(uid),uid,match[2],match[1]==='取消'));
@@ -799,7 +801,7 @@ function lbhwLoad_(uid,u){
 function lbhwClear_(uid){CacheService.getScriptCache().remove(lbhwKey_(uid));}
 function lbhwButton_(label,cmd,d,...args){return lb2Button_(label,[cmd,d.id,...args].join('｜'));}
 function lbhwNew_(u,uid){
-  const topics=lbhwConfig_().map(c=>c.topic);
+  const topics=lbhwConfig_().filter(c=>lbhwaOpen_(c.topic)).map(c=>c.topic);
   if(!topics.length)return lb2Result_('目前沒有設定作業主題。');
   const d={id:Utilities.getUuid().replace(/-/g,''),actor:[u.group,u.name],binding:u.bindingId,stage:'topics',topics,page:0,paused:false};
   lbhwSave_(uid,d);return lbhwShow_(d);
@@ -883,6 +885,7 @@ function lbhwValidate_(d){
   if(d.files.length>d.cfg.maxFiles||d.files.some(f=>!f||!/^https?:\/\//i.test(f.url)||f.url.length>1200))lb2Fail_('附件數量或網址有誤。');
 }
 function lbhwFresh_(d){
+  lbhwaAssertOpen_(d.cfg.topic);
   const cfg=lbhwConfig_().find(c=>c.topic===d.cfg.topic);
   if(!cfg||JSON.stringify(cfg)!==JSON.stringify(d.cfg))lb2Fail_('作業設定已變更，請回到交作業重新選擇主題。');
 }
@@ -987,6 +990,7 @@ function lbhwRoute_(uid,payload){
     if(cmd!=='作業選主題')return lbhwShow_(d);
     const i=Number(a[0]),cfg=lbhwConfig_().find(c=>c.topic===d.topics[i]);
     if(!Number.isInteger(i)||!cfg)lb2Fail_('作業主題已變更，請重新選擇。');
+    lbhwaAssertOpen_(cfg.topic);
     d.cfg=cfg;d.answers=cfg.questions.map(q=>q.type==='text'?'':[]);d.index=0;d.reflection='';d.files=[];d.topics=[];
     d.stage=cfg.questions.length?'question':cfg.showReflection?'reflection':cfg.maxFiles?'files':'review';
     if(d.stage==='review'){d.token=Utilities.getUuid().replace(/-/g,'');d.writeEnabled=lb2Writes_(uid);d.reviewPage=0;}
@@ -1042,4 +1046,237 @@ function lbhwRoute_(uid,payload){
     return lbhwShow_(d);
   }
   return null;
+}
+
+// LINE homework management pilot; existing sheet writer and website hooks remain authoritative.
+function lbhwaProps_(){return PropertiesService.getScriptProperties();}
+function lbhwaPolicyKey_(topic){return 'LINE_HW_POLICY_'+lineHash_(topic);}
+function lbhwaPolicy_(topic){
+  const raw=lbhwaProps_().getProperty(lbhwaPolicyKey_(topic));
+  if(!raw)return {closed:false,deadline:''};
+  const p=JSON.parse(raw);
+  if(p.topic!==topic||typeof p.closed!=='boolean'||typeof p.deadline!=='string')throw Error('作業開放設定異常，請管理員確認。');
+  return {closed:p.closed,deadline:p.deadline};
+}
+function lbhwaDeadline_(value){
+  const s=String(value||'').trim().replace(/\//g,'-');
+  if(!s||['無','不限','取消'].includes(s))return '';
+  const m=/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2})$/.exec(s);
+  if(!m)lb2Fail_('截止時間格式：YYYY-MM-DD HH:mm（台灣時間），或輸入「無」。');
+  const d=new Date(Date.UTC(+m[1],+m[2]-1,+m[3],+m[4]-8,+m[5]));
+  const iso=new Date(d.getTime()+8*3600000).toISOString().slice(0,16).replace('T',' ');
+  if(iso!==m.slice(1,4).join('-')+' '+m.slice(4,6).join(':'))lb2Fail_('截止時間不正確。');
+  return iso;
+}
+function lbhwaOpen_(topic){
+  const p=lbhwaPolicy_(topic);
+  return !p.closed&&(!p.deadline||Date.now()<=Date.parse(p.deadline.replace(' ','T')+':59+08:00'));
+}
+function lbhwaStatus_(topic){const p=lbhwaPolicy_(topic);return (lbhwaOpen_(topic)?'開放繳交':'停止繳交')+(p.deadline?'｜截止 '+p.deadline:'｜無期限');}
+function lbhwaAssertOpen_(topic){
+  if(!lbhwaOpen_(topic))lb2Fail_('「'+topic+'」目前已停止繳交或超過截止時間。');
+}
+// Add the documented hooks to the existing GS_V2; these also apply to the website.
+function lbhwaWebConfig_(configs){
+  return configs.map(c=>{const p=lbhwaPolicy_(String(c.topic));return {...c,closed:p.closed,deadline:p.deadline,accepting:lbhwaOpen_(String(c.topic))};});
+}
+function lbhwaCheckSubmission_(data){
+  const topic=String(data.topic||'').trim();
+  if(!topic)throw Error('請選擇作業主題。');
+  const sh=lb2SS_().getSheetByName('HomeworkSettings');
+  if(!sh||sh.getLastRow()<2||!sh.getRange(2,1,sh.getLastRow()-1,1).getValues().some(r=>String(r[0]||'').trim()===topic))throw Error('作業主題不存在，請重新載入。');
+  lbhwaAssertOpen_(topic);
+}
+function lbhwaManageEnabled_(uid){return lbhwEnabled_(uid)&&lbhwaProps_().getProperty('LINE_HOMEWORK_MANAGE_ENABLED')==='true'&&typeof homeworkAvailabilityHookVersion_==='function'&&homeworkAvailabilityHookVersion_()===1;}
+function enableLineHomeworkManagementPilot(){
+  if(typeof homeworkAvailabilityHookVersion_!=='function'||homeworkAvailabilityHookVersion_()!==1)throw Error('請先完成 GS_V2 網站同步掛鉤。');
+  if(lbhwaProps_().getProperty('LINE_HOMEWORK_ENABLED')!=='true')throw Error('請先開啟 LINE 作業試點。');
+  lbhwaProps_().setProperty('LINE_HOMEWORK_MANAGE_ENABLED','true');
+}
+function disableLineHomeworkManagement(){lbhwaProps_().deleteProperty('LINE_HOMEWORK_MANAGE_ENABLED');}
+function lbhwaAdmin_(u){return u.roles.some(r=>['admin','teacher'].includes(r));}
+function lbhwaKey_(uid){return 'LINE_HWA_'+lineHash_(uid);}
+function lbhwaSpecial_(s){return /^(?:設定作業|作業管理|作業紀錄|個人作業紀錄|新增作業|修改作業|複製作業|新增題目|停止繳交|重新開放|繳交紀錄|未交名單|取消設定作業)(?:$|[｜|\s])|^【(?:新增作業|修改作業|複製作業)】|^確認設定作業 [a-f0-9]{32}$/.test(s);}
+function lbhwaMenu_(u){
+  const labels=lbhwaAdmin_(u)?['新增作業','修改作業','複製作業','新增題目','停止繳交','重新開放','繳交紀錄','未交名單','個人作業紀錄']:lb2IsStaff_(u)?['繳交紀錄','未交名單','個人作業紀錄']:['個人作業紀錄'];
+  return lb2Result_('作業管理\n'+u.group+' '+u.name+'\n請選擇功能。',labels.map(s=>lb2Button_(s,s)));
+}
+function lbhwaTopic_(s){
+  s=String(s||'').trim();
+  if(!s||s.length>80||/[\[\]:*?\/\\<> "&\x00-\x1f]/.test(s.replace(/ /g,''))||s.startsWith('=')||/[｜|]/.test(s))lb2Fail_('作業名稱須為 1–80 字，不可含試算表保留符號或 HTML 標記。');
+  return s;
+}
+function lbhwaText_(s,max){
+  s=String(s||'').trim();
+  if(!s||s.length>max||/[<>"&\x00-\x1f]/.test(s)||s.startsWith('='))lb2Fail_('題目或選項格式不符，請勿使用 HTML 標記或公式。');
+  return s;
+}
+function lbhwaNum_(s,max){
+  if(!/^\d+$/.test(String(s))||Number(s)>max)lb2Fail_('請輸入 0–'+max+' 的整數。');
+  return Number(s);
+}
+function lbhwaYes_(s){if(['是','需要','必填','Y','true'].includes(s))return true;if(['否','不需要','選填','N','false'].includes(s))return false;lb2Fail_('請使用「是／否」、「需要／不需要」或「必填／選填」。');}
+function lbhwaQuestion_(s){
+  const [type,required,title,...choices]=s.split(/[｜|]/).map(x=>x.trim());
+  const types={'填答':'text','填充':'text','單選':'radio','複選':'checkbox'};
+  if(!types[type])lb2Fail_('題型須為填答、單選或複選。');
+  const opts=choices.map(x=>lbhwaText_(x,500));
+  if(types[type]==='text'&&opts.length||types[type]!=='text'&&(opts.length<2||opts.length>30)||new Set(opts).size!==opts.length)lb2Fail_('選擇題須有 2–30 個不重複選項；填答題不需選項。');
+  return {q:lbhwaText_(title,500),type:types[type],required:lbhwaYes_(required),opts,img:''};
+}
+function lbhwaValidateQuestions_(qs){
+  if(qs.length>80)lb2Fail_('每份作業最多 80 題。');
+  const seen=new Set(['時間戳記','組別','姓名','作業主題','心得內容','參考網址']);
+  for(const q of qs){if(!q.q||seen.has(q.q)||q.q.startsWith('='))lb2Fail_('題目名稱不可重複或與試算表既有欄位相同。');seen.add(q.q);}
+}
+function lbhwaRow_(topic){
+  const sh=lb2SS_().getSheetByName('HomeworkSettings');
+  if(!sh||sh.getLastRow()<2)return null;
+  const rows=sh.getRange(2,1,sh.getLastRow()-1,Math.min(5,sh.getLastColumn())).getValues();
+  const matches=[];rows.forEach((r,i)=>{if(String(r[0]||'').trim()===topic)matches.push({row:i+2,raw:r});});
+  if(matches.length>1)lb2Fail_('作業主題重複，請管理員先核對。');
+  return matches[0]||null;
+}
+function lbhwaSnapshot_(topic){const r=lbhwaRow_(topic);return JSON.stringify([r?r.raw:null,lbhwaPolicy_(topic)]);}
+function lbhwaFind_(topic){const c=lbhwConfig_().find(c=>c.topic===topic);if(!c)lb2Fail_('找不到作業「'+topic+'」。');return c;}
+function lbhwaTemplate_(kind){
+  const copy=kind==='複製作業',edit=kind==='修改作業';
+  return lb2Result_('請複製以下格式後填寫。'+(edit?'\n只填想修改的欄位；題目欄若有填寫，會取代原題目。':'')+'\n\n【'+kind+'】\n'+(copy?'來源：原作業名稱\n':'')+'名稱：'+(edit?'既有作業名稱':'12月份課程心得')+'\n'+(copy||edit?'':'心得：需要\n最低字數：50\n附件數量：3\n')+'截止時間：無\n'+(copy||edit?'':'題目：填答｜必填｜今天的收穫？\n題目：單選｜選填｜學習狀態｜很好｜普通\n題目：複選｜選填｜學習項目｜讀經｜分享')+'\n\n可使用「清除題目：是」移除全部題目。複製不會複製任何繳交資料。');
+}
+function lbhwaParse_(text,kind){
+  const vals={},qs=[];
+  const lines=text.split(/\r?\n/).slice(1);
+  for(const line of lines){if(!line.trim())continue;const m=/^\s*([^：:]+)\s*[：:]\s*(.*?)\s*$/.exec(line);if(!m)lb2Fail_('請使用欄位：內容，每行一個欄位。');const k=m[1].trim(),v=m[2];
+    if(k==='題目'){qs.push(lbhwaQuestion_(v));continue;}
+    if(!['名稱','來源','心得','最低字數','附件數量','截止時間','清除題目'].includes(k)||Object.prototype.hasOwnProperty.call(vals,k))lb2Fail_('欄位無效或重複：'+k);
+    vals[k]=v;
+  }
+  const topic=lbhwaTopic_(vals['名稱']),old=lbhwaRow_(topic);
+  const edit=kind==='修改作業',copy=kind==='複製作業';
+  if(edit&&!old)lb2Fail_('找不到要修改的作業。');
+  if(!edit&&old)lb2Fail_('作業名稱已存在，請使用修改作業。');
+  if(!copy&&'來源'in vals)lb2Fail_('只有複製作業需要來源。');
+  const source=copy?String(vals['來源']||'').trim():topic;
+  const base=edit||copy?lbhwaFind_(source):{topic,minChars:0,showReflection:true,questions:[],maxFiles:1};
+  let questions=base.questions;
+  if('清除題目'in vals&&lbhwaYes_(vals['清除題目']))questions=[];
+  if(qs.length)questions=qs;
+  const cfg={topic,minChars:'最低字數'in vals?lbhwaNum_(vals['最低字數'],20000):base.minChars,showReflection:'心得'in vals?lbhwaYes_(vals['心得']):base.showReflection,questions,maxFiles:'附件數量'in vals?lbhwaNum_(vals['附件數量'],50):base.maxFiles};
+  lbhwaValidateQuestions_(cfg.questions);
+  const prev=edit?lbhwaPolicy_(topic):{closed:false,deadline:''};
+  const p={closed:prev.closed,deadline:'截止時間'in vals?lbhwaDeadline_(vals['截止時間']):prev.deadline};
+  return {kind,topic,cfg,p,source:copy?source:'',snapshot:lbhwaSnapshot_(topic),sourceSnapshot:copy?lbhwaSnapshot_(source):''};
+}
+function lbhwaPreview_(u,uid,plan){
+  const token=Utilities.getUuid().replace(/-/g,''),d={token,plan,actor:[u.group,u.name,u.bindingId],write:lb2Writes_(uid)};
+  const raw=JSON.stringify(d);if(Utilities.newBlob(raw).getBytes().length>85000)lb2Fail_('作業設定內容過長，請精簡。');
+  CacheService.getScriptCache().put(lbhwaKey_(uid),raw,180);
+  const c=plan.cfg,p=plan.p;
+  const q=c?c.questions.map((x,i)=>(i+1)+'. '+x.q+'（'+({text:'填答',radio:'單選',checkbox:'複選'}[x.type])+ (x.required?'，必填':'，選填')+'）'+(x.opts.length?' '+x.opts.join('／'):'')).join('\n'):'';
+  let msg=plan.kind+'：'+plan.topic+'\n'+(p.closed?'停止繳交':'開放繳交')+'\n截止：'+(p.deadline||'無');
+  if(c)msg+='\n心得：'+(c.showReflection?'需要，最低 '+c.minChars+' 字':'不需要')+'\n附件上限：'+c.maxFiles+'\n題目 '+c.questions.length+' 題\n'+q;
+  if(msg.length>4300){CacheService.getScriptCache().remove(lbhwaKey_(uid));lb2Fail_('設定預覽過長，請用網站修改此份作業。');}
+  return lb2Result_('請確認設定（'+(d.write?'將寫入正式資料':'唯讀預覽')+'）\n'+msg+'\n3 分鐘內確認。',[lb2Button_('確認設定','確認設定作業 '+token),lb2Button_('取消設定','取消設定作業')]);
+}
+function lbhwaConfirm_(u,uid,token){
+  const cache=CacheService.getScriptCache(),raw=cache.get(lbhwaKey_(uid));
+  if(!raw)lb2Fail_('設定確認已失效，請重新操作。');
+  const d=JSON.parse(raw),plan=d.plan;
+  if(token!==d.token||JSON.stringify(d.actor)!==JSON.stringify([u.group,u.name,u.bindingId]))lb2Fail_('設定確認已失效。');
+  if(d.write!==lb2Writes_(uid))lb2Fail_('正式寫入模式已變更，請重新預覽。');
+  if(lbhwaSnapshot_(plan.topic)!==plan.snapshot||plan.source&&lbhwaSnapshot_(plan.source)!==plan.sourceSnapshot)lb2Fail_('作業設定已由其他人修改，請重新操作。');
+  if(!d.write){cache.remove(lbhwaKey_(uid));return lb2Result_('作業設定預覽成功，未寫入正式資料。');}
+  // The same script lock protects web edits and LINE writes. Work on a single row; never clear the entire settings sheet.
+  const ss=lb2SS_(),existing=lbhwaRow_(plan.topic);
+  let sh=ss.getSheetByName('HomeworkSettings');
+  if(!sh)sh=ss.insertSheet('HomeworkSettings');
+  if(!sh.getLastRow())sh.appendRow(['作業主題','最低字數','題目資料JSON','是否顯示心得','允許上傳檔案數']);
+  const receipt=lb2ReceiptSheet_();
+  if(receipt.getLastRow()>1&&receipt.getRange(2,1,receipt.getLastRow()-1,1).createTextFinder(token).matchEntireCell(true).findNext())lb2Fail_('本次設定已受理，請先查詢正式資料。');
+  receipt.appendRow([token,new Date(),u.group,u.name,plan.kind,attendanceText_(plan.topic),'處理中']);
+  const rr=receipt.getLastRow();SpreadsheetApp.flush();cache.remove(lbhwaKey_(uid));
+  try{
+    if(plan.cfg){const c=plan.cfg;sh.getRange(existing?existing.row:sh.getLastRow()+1,1,1,5).setValues([[c.topic,c.minChars,JSON.stringify(c.questions),c.showReflection?'Y':'N',c.maxFiles]]);}
+    lbhwaProps_().setProperty(lbhwaPolicyKey_(plan.topic),JSON.stringify({topic:plan.topic,...plan.p}));
+    removeFromCache('hw_config');
+    SpreadsheetApp.flush();receipt.getRange(rr,7).setValue('成功');SpreadsheetApp.flush();
+    return lb2Result_(plan.kind+'成功！\n'+plan.topic+'\n'+lbhwaStatus_(plan.topic),[lb2Button_('作業管理','設定作業')]);
+  }catch(e){try{receipt.getRange(rr,7).setValue('待人工核對');SpreadsheetApp.flush();}catch(_){}return lb2Result_('作業設定結果尚未確認，請先查看網站或試算表，不要重複送出。');}
+}
+function lbhwaTopics_(cmd,page=0){
+  const all=lbhwConfig_().map(c=>c.topic),start=page*8,topics=all.slice(start,start+8);
+  if(!all.length)return lb2Result_('目前沒有設定作業。');
+  if(!topics.length)lb2Fail_('頁碼無效。');
+  const b=topics.map(t=>lb2Button_(t.slice(0,20),cmd+'｜'+t));
+  if(page>0)b.push(lb2Button_('上一頁',cmd+'｜#頁｜'+(page-1)));
+  if(start+8<all.length)b.push(lb2Button_('下一頁',cmd+'｜#頁｜'+(page+1)));
+  return lb2Result_(cmd+'：請選擇作業\n'+topics.map(t=>t+'：'+lbhwaStatus_(t)).join('\n'),b);
+}
+function lbhwaReport_(u,cmd,topic,page=0){
+  lbhwaFind_(topic);
+  const admin=lbhwaAdmin_(u),own=cmd==='個人作業紀錄';
+  if(!own&&!lb2IsStaff_(u))lb2Fail_('權限不足。');
+  const sh=lb2SS_().getSheetByName('作業_'+topic),r=sh&&sh.getLastRow()>1?sh.getRange(2,1,sh.getLastRow()-1,3).getValues():[];
+  const key=(g,n)=>JSON.stringify([String(g||'').trim(),String(n||'').trim()]);
+  const seen=new Set(),items=[];
+  for(let i=r.length-1;i>=0;i--){const [time,g,n]=r[i],id=key(g,n);if(!g||!n||seen.has(id))continue;seen.add(id);
+    if(own&&(String(g).trim()!==u.group||String(n).trim()!==u.name)||!own&&!admin&&String(g).trim()!==u.group)continue;
+    items.push(String(g)+' '+String(n)+'｜'+(time instanceof Date?Utilities.formatDate(time,'Asia/Taipei','MM/dd HH:mm'):String(time||'')));
+  }
+  let list=items;
+  if(cmd==='未交名單')list=lb2Users_().filter(x=>(admin||String(x[0]).trim()===u.group)&&String(x[0]).trim()!==String(x[1]).trim()&&!seen.has(key(x[0],x[1]))).map(x=>String(x[0])+' '+String(x[1]));
+  const size=25,start=page*size;
+  if(!Number.isInteger(page)||page<0||page>0&&start>=list.length)lb2Fail_('頁碼無效。');
+  const b=[];if(page>0)b.push(lb2Button_('上一頁',cmd+'｜'+topic+'｜'+(page-1)));if(start+size<list.length)b.push(lb2Button_('下一頁',cmd+'｜'+topic+'｜'+(page+1)));
+  return lb2Result_(cmd+'｜'+topic+'\n共 '+list.length+' 人（'+(own?'本人':admin?'全班':'本組')+'）\n'+(list.slice(start,start+size).join('\n')||'沒有紀錄'),b);
+}
+function lbhwaRoute_(uid,text){
+  if(!lbhwaSpecial_(text))return null;
+  if(!lbhwaManageEnabled_(uid))return lb2Result_('LINE 作業管理目前尚未開放。');
+  const u=lb2Actor_(uid);
+  const d=lbhwLoad_(uid,u);if(d&&!d.paused){d.paused=true;lbhwSave_(uid,d);}
+  if(['設定作業','作業管理','作業紀錄'].includes(text))return lbhwaMenu_(u);
+  const [cmd,...a]=text.split(/[｜|]/).map(s=>s.trim());
+  if(['繳交紀錄','未交名單','個人作業紀錄'].includes(cmd)){
+    if(cmd!=='個人作業紀錄'&&!lb2IsStaff_(u))lb2Fail_('權限不足。');
+    if(!a.length)return lbhwaTopics_(cmd);
+    if(a[0]==='#頁')return lbhwaTopics_(cmd,lbhwaNum_(a[1],1000));
+    return lbhwaReport_(u,cmd,a[0],a.length>1?lbhwaNum_(a[1],10000):0);
+  }
+  if(!lbhwaAdmin_(u))lb2Fail_('只有管理員及老師可以設定作業。');
+  if(text==='取消設定作業'){CacheService.getScriptCache().remove(lbhwaKey_(uid));return lb2Result_('已取消作業設定。');}
+  const confirm=/^確認設定作業 ([a-f0-9]{32})$/.exec(text);
+  if(confirm)return lbhwaConfirm_(u,uid,confirm[1]);
+  const form=/^【(新增作業|修改作業|複製作業)】(?:\r?\n|$)/.exec(text);
+  if(form)return lbhwaPreview_(u,uid,lbhwaParse_(text,form[1]));
+  if(['新增作業','修改作業','複製作業'].includes(text))return lbhwaTemplate_(text);
+  if(cmd==='新增題目'){
+    if(!a.length)return lb2Result_('新增題目｜作業名稱｜單選｜必填｜題目｜選項一｜選項二\n也支援填答和複選。');
+    const topic=a.shift(),cfg=lbhwaFind_(topic);cfg.questions.push(lbhwaQuestion_(a.join('｜')));lbhwaValidateQuestions_(cfg.questions);
+    return lbhwaPreview_(u,uid,{kind:cmd,topic,cfg,p:lbhwaPolicy_(topic),snapshot:lbhwaSnapshot_(topic)});
+  }
+  if(['停止繳交','重新開放'].includes(cmd)){
+    if(!a.length)return lbhwaTopics_(cmd);
+    if(a[0]==='#頁')return lbhwaTopics_(cmd,lbhwaNum_(a[1],1000));
+    const topic=a[0];lbhwaFind_(topic);const p=lbhwaPolicy_(topic);p.closed=cmd==='停止繳交';
+    if(cmd==='重新開放'&&p.deadline&&!lbhwaOpen_(topic)&&Date.now()>Date.parse(p.deadline.replace(' ','T')+':59+08:00'))lb2Fail_('原截止時間已過，請先使用「修改作業」延長或取消截止時間。');
+    return lbhwaPreview_(u,uid,{kind:cmd,topic,p,snapshot:lbhwaSnapshot_(topic)});
+  }
+  return lbhwaMenu_(u);
+}
+
+// Compare the exact editor snapshot before allowing a website settings save.
+function lbhwaRevision_(configs){
+  return lineHash_(JSON.stringify(configs.map(c=>[String(c.topic||'').trim(),Number(c.minChars)||0,c.questions||[],c.showReflection!==false,c.maxFiles===undefined?1:Number(c.maxFiles)])));
+}
+function lbhwaWebResponse_(configs){return {success:true,data:lbhwaWebConfig_(configs),homeworkRevision:lbhwaRevision_(configs)};}
+function lbhwaWebSettingsGuard_(configs,revision){
+  if(lbhwaProps_().getProperty('LINE_HOMEWORK_MANAGE_ENABLED')!=='true')return;
+  const sh=lb2SS_().getSheetByName('HomeworkSettings');
+  const rows=sh&&sh.getLastRow()>1?sh.getRange(2,1,sh.getLastRow()-1,Math.min(5,sh.getLastColumn())).getValues():[];
+  const current=rows.filter(r=>String(r[0]||'').trim()).map(r=>({topic:String(r[0]).trim(),minChars:parseInt(r[1],10)||0,questions:r[2]?JSON.parse(String(r[2])):[],showReflection:r[3]!=='N',maxFiles:r[4]===undefined||r[4]===''?1:parseInt(r[4],10)}));
+  if(!revision||revision!==lbhwaRevision_(current))throw Error('作業設定已變更或網站版本過舊，請重新載入作業設定後再儲存。');
+  const names=new Set();
+  for(const c of configs){const t=String(c.topic||'').trim();if(!t||names.has(t))throw Error('作業名稱空白或重複。');names.add(t);}
+  for(const c of current)if(!names.has(c.topic)&&lbhwaProps_().getProperty(lbhwaPolicyKey_(c.topic)))throw Error('「'+c.topic+'」由 LINE 管理，請使用停止繳交，避免刪除或更名後遺留資料。');
 }
