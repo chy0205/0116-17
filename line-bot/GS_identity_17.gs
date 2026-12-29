@@ -125,7 +125,8 @@ function lb2Users_(){
     cmp(String(a[1]).trim(),String(b[1]).trim()));
 }
 function lb2Menu_(u){
-  const labels=['我的帳號','出席狀態','簽到','最新公告','考試狀態'];
+  const labels=['我的帳號','出席狀態','簽到','最新公告'];
+  if(u.roles.some(r=>['admin','teacher'].includes(r)))labels.push('考試狀態');
   if(lb2IsStaff_(u))labels.push('組員名單','請假','修改出席','加分','批次加分');
   if(u.roles.some(r=>['admin','teacher'].includes(r)))labels.push('發布公告','設定考試');
   return lb2Result_('崇華整合管理系統｜十七期\n'+u.group+' '+u.name+'｜'+u.roles.map(r=>LB2_ROLES_[r]).join('、')+'\n請選擇功能。',labels.map(s=>lb2Button_(s,s)));
@@ -667,11 +668,11 @@ function lineBotCommand_(p){
       const u=lb2Actor_(uid),content=text.replace(/^解析測試[ \t\u3000]+/,'');
       lb2Require_(u,['admin','teacher','leader']);
       const r=lb2Natural_(u,uid,content,true);
-      return lb2Result_('17 LINE 聊天後端版本：17-public-r2\n'+(r?r.message:'未找到可操作的姓名或格式。請核對正式名單與組別。')+'\n此功能不會寫入資料。');
+      return lb2Result_('17 LINE 聊天後端版本：17-public-r3\n'+(r?r.message:'未找到可操作的姓名或格式。請核對正式名單與組別。')+'\n此功能不會寫入資料。');
     }
     if(['LINE版本','系統版本','LINE 版本'].includes(text)){
       const u=lb2Actor_(uid);
-      return lb2Result_('17 LINE 聊天後端版本：17-public-r2\n目前帳號：'+u.group+' '+u.name+'\n權限：'+u.roles.map(r=>LB2_ROLES_[r]).join('、')+'\n正式寫入：'+(lb2Writes_(uid)?'已開啟':'未開啟'));
+      return lb2Result_('17 LINE 聊天後端版本：17-public-r3\n目前帳號：'+u.group+' '+u.name+'\n權限：'+u.roles.map(r=>LB2_ROLES_[r]).join('、')+'\n正式寫入：'+(lb2Writes_(uid)?'已開啟':'未開啟'));
     }
     const match=/^(確認|取消) ([a-f0-9]{32})$/.exec(text);
     if(match)return v2WithLock(()=>lb2Confirm_(lb2Actor_(uid),uid,match[2],match[1]==='取消'));
