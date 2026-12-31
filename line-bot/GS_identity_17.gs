@@ -10,7 +10,7 @@ function lineBotIdentity_(p) {
   const uid=p.userId, ts=p.timestamp, sig=p.signature;
   const denied={success:false,error:'LINE 身分驗證未通過'};
   if(!/^[a-f0-9]{64}$/.test(secret)||!/^U[0-9a-f]{32}$/.test(allowed)||
-     typeof uid!=='string'||uid!==allowed||!Number.isSafeInteger(ts)||
+     !lb2Allowed_(props,uid)||!Number.isSafeInteger(ts)||
      Math.abs(Date.now()-ts)>60000||typeof sig!=='string'||!/^[a-f0-9]{64}$/.test(sig))return denied;
   const canonical='17|lineBotIdentity|'+ts+'|'+uid;
   const expected=Utilities.computeHmacSha256Signature(canonical,secret,Utilities.Charset.UTF_8)
