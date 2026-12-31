@@ -676,11 +676,11 @@ function lineBotCommand_(p){
       const u=lb2Actor_(uid),content=text.replace(/^解析測試[ \t\u3000]+/,'');
       lb2Require_(u,['admin','teacher','leader']);
       const r=lb2Natural_(u,uid,content,true);
-      return lb2Result_('17 LINE 聊天後端版本：17-homework-manage-r2\n'+(r?r.message:'未找到可操作的姓名或格式。請核對正式名單與組別。')+'\n此功能不會寫入資料。');
+      return lb2Result_('17 LINE 聊天後端版本：17-homework-exempt-r1\n'+(r?r.message:'未找到可操作的姓名或格式。請核對正式名單與組別。')+'\n此功能不會寫入資料。');
     }
     if(['LINE版本','系統版本','LINE 版本'].includes(text)){
       const u=lb2Actor_(uid);
-      return lb2Result_('17 LINE 聊天後端版本：17-homework-manage-r2\n目前帳號：'+u.group+' '+u.name+'\n權限：'+u.roles.map(r=>LB2_ROLES_[r]).join('、')+'\n正式寫入：'+(lb2Writes_(uid)?'已開啟':'未開啟'));
+      return lb2Result_('17 LINE 聊天後端版本：17-homework-exempt-r1\n目前帳號：'+u.group+' '+u.name+'\n權限：'+u.roles.map(r=>LB2_ROLES_[r]).join('、')+'\n正式寫入：'+(lb2Writes_(uid)?'已開啟':'未開啟'));
     }
     const match=/^(確認|取消) ([a-f0-9]{32})$/.exec(text);
     if(match)return v2WithLock(()=>lb2Confirm_(lb2Actor_(uid),uid,match[2],match[1]==='取消'));
@@ -1096,9 +1096,9 @@ function enableLineHomeworkManagementPilot(){
 function disableLineHomeworkManagement(){lbhwaProps_().deleteProperty('LINE_HOMEWORK_MANAGE_ENABLED');}
 function lbhwaAdmin_(u){return u.roles.some(r=>['admin','teacher'].includes(r));}
 function lbhwaKey_(uid){return 'LINE_HWA_'+lineHash_(uid);}
-function lbhwaSpecial_(s){return /^(?:設定作業|作業管理|作業紀錄|個人作業紀錄|新增作業|修改作業|複製作業|新增題目|停止繳交|重新開放|繳交紀錄|未交名單|取消設定作業)(?:$|[｜|\s])|^【(?:新增作業|修改作業|複製作業)】|^確認設定作業 [a-f0-9]{32}$/.test(s);}
+function lbhwaSpecial_(s){return lbhweSpecial_(s)||/^(?:設定作業|作業管理|作業紀錄|個人作業紀錄|新增作業|修改作業|複製作業|新增題目|停止繳交|重新開放|繳交紀錄|未交名單|取消設定作業)(?:$|[｜|\s])|^【(?:新增作業|修改作業|複製作業)】|^確認設定作業 [a-f0-9]{32}$/.test(s);}
 function lbhwaMenu_(u){
-  const labels=lbhwaAdmin_(u)?['新增作業','修改作業','複製作業','新增題目','停止繳交','重新開放','繳交紀錄','未交名單','個人作業紀錄']:lb2IsStaff_(u)?['繳交紀錄','未交名單','個人作業紀錄']:['個人作業紀錄'];
+  const labels=lbhwaAdmin_(u)?['新增作業','修改作業','複製作業','新增題目','停止繳交','重新開放','繳交紀錄','未交名單','個人作業紀錄','免催繳管理']:lb2IsStaff_(u)?['繳交紀錄','未交名單','個人作業紀錄','免催繳管理']:['個人作業紀錄'];
   return lb2Result_('作業管理\n'+u.group+' '+u.name+'\n請選擇功能。',labels.map(s=>lb2Button_(s,s)));
 }
 function lbhwaTopic_(s){
@@ -1224,17 +1224,28 @@ function lbhwaReport_(u,cmd,topic,page=0){
     items.push(String(g)+' '+String(n)+'｜'+(time instanceof Date?Utilities.formatDate(time,'Asia/Taipei','MM/dd HH:mm'):String(time||'')));
   }
   let list=items;
-  if(cmd==='未交名單')list=lb2Users_().filter(x=>(admin||String(x[0]).trim()===u.group)&&String(x[0]).trim()!==String(x[1]).trim()&&!seen.has(key(x[0],x[1]))).map(x=>String(x[0])+' '+String(x[1]));
+  let stat='';
+  if(cmd==='未交名單'||cmd==='完整未交名單'){
+    const missing=lb2Users_().filter(x=>(admin||String(x[0]).trim()===u.group)&&String(x[0]).trim()!==String(x[1]).trim()&&!seen.has(key(x[0],x[1])));
+    const exemptMap=lbhweState_(),exempt=missing.filter(x=>lbhweActive_(exemptMap,topic,x[0],x[1]));
+    const excluded=new Set(exempt.map(x=>key(x[0],x[1])));
+    list=(cmd==='未交名單'?missing.filter(x=>!excluded.has(key(x[0],x[1]))):missing).map(x=>String(x[0])+' '+String(x[1])+(cmd==='完整未交名單'&&excluded.has(key(x[0],x[1]))?'（免催繳）':''));
+    stat='\n實際未交 '+missing.length+' 人｜免催繳 '+exempt.length+' 人｜待催繳 '+(missing.length-exempt.length)+' 人';
+  }
   const size=25,start=page*size;
   if(!Number.isInteger(page)||page<0||page>0&&start>=list.length)lb2Fail_('頁碼無效。');
   const b=[];if(page>0)b.push(lb2Button_('上一頁',cmd+'｜'+topic+'｜'+(page-1)));if(start+size<list.length)b.push(lb2Button_('下一頁',cmd+'｜'+topic+'｜'+(page+1)));
-  return lb2Result_(cmd+'｜'+topic+'\n共 '+list.length+' 人（'+(own?'本人':admin?'全班':'本組')+'）\n'+(list.slice(start,start+size).join('\n')||'沒有紀錄'),b);
+  if(cmd==='未交名單'||cmd==='完整未交名單')b.push(lb2Button_('免催繳管理','免催繳管理'));
+  return lb2Result_(cmd+'｜'+topic+'\n共 '+list.length+' 人（'+(own?'本人':admin?'全班':'本組')+'）'+stat+(list.length>size?'\n第 '+(page+1)+' / '+Math.ceil(list.length/size)+' 頁':'')+'\n'+(list.slice(start,start+size).join('\n')||'沒有紀錄'),b);
 }
 function lbhwaRoute_(uid,text){
   if(!lbhwaSpecial_(text))return null;
   if(!lbhwaManageEnabled_(uid))return lb2Result_('LINE 作業管理目前尚未開放。');
   const u=lb2Actor_(uid);
   const d=lbhwLoad_(uid,u);if(d&&!d.paused){d.paused=true;lbhwSave_(uid,d);}
+  if(lbhweSpecial_(text))return lbhweRoute_(u,uid,text);
+  const exConfirm=/^確認設定作業 ([a-f0-9]{32})$/.exec(text);
+  if(exConfirm&&lbhwePending_(uid)?.token===exConfirm[1])return lbhweConfirm_(u,uid,exConfirm[1]);
   if(['設定作業','作業管理','作業紀錄'].includes(text))return lbhwaMenu_(u);
   const [cmd,...a]=text.split(/[｜|]/).map(s=>s.trim());
   if(['繳交紀錄','未交名單','個人作業紀錄'].includes(cmd)){
@@ -1280,4 +1291,117 @@ function lbhwaWebSettingsGuard_(configs,revision){
   const names=new Set();
   for(const c of configs){const t=String(c.topic||'').trim();if(!t||names.has(t))throw Error('作業名稱空白或重複。');names.add(t);}
   for(const c of current)if(!names.has(c.topic)&&lbhwaProps_().getProperty(lbhwaPolicyKey_(c.topic)))throw Error('「'+c.topic+'」由 LINE 管理，請使用停止繳交，避免刪除或更名後遺留資料。');
+}
+
+
+// === 作業免催繳：不變更原始作業或出席紀錄；以目前正式名單及組別權限為準 ===
+const LBHWE_SHEET_='LINE作業免催繳';
+const LBHWE_HEADERS_=['操作編號','時間','範圍','作業','組別','姓名','狀態','原因','操作者組別','操作者'];
+function lbhweKey_(scope,topic,g,n){return JSON.stringify([scope,topic,String(g||'').trim(),String(n||'').trim()]);}
+function lbhweState_(){
+  const sh=lb2SS_().getSheetByName(LBHWE_SHEET_),map=new Map();
+  if(!sh||!sh.getLastRow())return map;
+  const header=sh.getRange(1,1,1,LBHWE_HEADERS_.length).getValues()[0];
+  if(JSON.stringify(header)!==JSON.stringify(LBHWE_HEADERS_))lb2Fail_('免催繳工作表格式異常，請管理員核對。');
+  if(sh.getLastRow()<2)return map;
+  for(const r of sh.getRange(2,1,sh.getLastRow()-1,LBHWE_HEADERS_.length).getValues()){
+    const scope=String(r[2]),topic=String(r[3]||''),group=String(r[4]||'').trim(),name=String(r[5]||'').trim(),status=String(r[6]);
+    if(!r[0]||!group||!name||!['單次','長期'].includes(scope)||!['免催繳','恢復催繳'].includes(status)||(scope==='單次'&&!topic)||(scope==='長期'&&topic))lb2Fail_('免催繳工作表有異常紀錄，請管理員核對。');
+    map.set(lbhweKey_(scope,topic,group,name),{token:String(r[0]),scope,topic,group,name,active:status==='免催繳',reason:String(r[7]||'')});
+  }
+  return map;
+}
+function lbhweActive_(map,topic,g,n){
+  const long=map.get(lbhweKey_('長期','',g,n)),single=map.get(lbhweKey_('單次',topic,g,n));
+  return long&&long.active?long:single&&single.active?single:null;
+}
+function lbhweCacheKey_(uid){return 'LINE_HWE_'+lineHash_(uid);}
+function lbhwePending_(uid){const raw=CacheService.getScriptCache().get(lbhweCacheKey_(uid));return raw?JSON.parse(raw):null;}
+function lbhweSpecial_(s){return /^(?:免催繳管理|單次免催繳|長期免催繳|免催繳名單|長期免催繳名單|取消單次免催繳|取消長期免催繳|取消免催繳設定|完整未交名單)(?:$|[｜|\s])/.test(s);}
+function lbhweRequire_(u){if(!lb2IsStaff_(u))lb2Fail_('只有管理員、老師及組長可以管理免催繳。');}
+function lbhweMenu_(){
+  return lb2Result_('免催繳管理\n只會排除待催繳名單，不會改成已繳交。\n單次：指定作業；長期：適用全部作業。',[
+    ...['單次免催繳','長期免催繳','取消單次免催繳','取消長期免催繳','免催繳名單','長期免催繳名單','完整未交名單'].map(s=>lb2Button_(s,s))
+  ]);
+}
+function lbhwePage_(u,list,cmd,topic,page,title){
+  const size=25,start=page*size;
+  if(!Number.isInteger(page)||page<0||page>0&&start>=list.length)lb2Fail_('頁碼無效。');
+  const prefix=cmd+(topic?'｜'+topic:'');
+  const b=[];if(page>0)b.push(lb2Button_('上一頁',prefix+'｜'+(page-1)));if(start+size<list.length)b.push(lb2Button_('下一頁',prefix+'｜'+(page+1)));
+  b.push(lb2Button_('免催繳管理','免催繳管理'));
+  return lb2Result_(title+'\n共 '+list.length+' 人（'+(lbhwaAdmin_(u)?'全班':'本組')+'）'+(list.length>size?'\n第 '+(page+1)+' / '+Math.ceil(list.length/size)+' 頁':'')+'\n'+(list.slice(start,start+size).join('\n')||'沒有紀錄'),b);
+}
+function lbhweList_(u,topic,page,longOnly){
+  if(!longOnly)lbhwaFind_(topic);
+  const map=lbhweState_(),list=[];
+  for(const r of lb2Users_()){
+    const g=String(r[0]).trim(),n=String(r[1]).trim();
+    if(g===n||!lbhwaAdmin_(u)&&g!==u.group)continue;
+    const e=longOnly?map.get(lbhweKey_('長期','',g,n)):lbhweActive_(map,topic,g,n);
+    if(e&&e.active)list.push(g+' '+n+'（'+e.scope+'）'+(e.reason?'｜'+e.reason.slice(0,60):''));
+  }
+  return lbhwePage_(u,list,longOnly?'長期免催繳名單':'免催繳名單',longOnly?'':topic,page,longOnly?'長期免催繳名單':'免催繳名單｜'+topic);
+}
+function lbhwePlan_(u,cmd,a){
+  lbhweRequire_(u);
+  const long=cmd.includes('長期'),cancel=cmd.startsWith('取消'),scope=long?'長期':'單次';
+  const topic=long?'':a.shift();
+  if(!long)lbhwaFind_(topic);
+  if(a.length<2||a.length>(cancel?2:3))lb2Fail_('請依格式填寫組別、姓名'+(cancel?'。':'及原因（可省略）。'));
+  const t=lb2Target_(u,a[0],a[1]);
+  if(t.group===t.name)lb2Fail_('組別加分帳號不能設定免催繳。');
+  const reason=cancel?'':String(a[2]||'').trim();
+  if(reason.length>150)lb2Fail_('原因最多 150 字。');
+  const map=lbhweState_(),key=lbhweKey_(scope,topic,t.group,t.name),old=map.get(key);
+  return {cmd,scope,topic,...t,active:!cancel,reason,oldToken:old?old.token:'',oldActive:!!(old&&old.active)};
+}
+function lbhwePreview_(u,uid,cmd,a){
+  const p=lbhwePlan_(u,cmd,a);
+  if(p.oldActive===p.active)return lb2Result_(p.group+' '+p.name+(p.active?' 已設定此範圍的免催繳。':' 此範圍沒有免催繳設定。'),[lb2Button_('免催繳管理','免催繳管理')]);
+  const token=Utilities.getUuid().replace(/-/g,''),write=lb2Writes_(uid);
+  CacheService.getScriptCache().put(lbhweCacheKey_(uid),JSON.stringify({token,actor:[u.group,u.name,u.bindingId],at:Date.now(),write,plan:p}),180);
+  return lb2Result_((write?'請確認送出（將寫入正式資料）':'預覽測試（不會寫入正式資料）')+'\n'+p.cmd+'：'+p.group+' '+p.name+'\n範圍：'+(p.topic||'所有作業')+(p.reason?'\n原因：'+p.reason:'')+'\n不會更改原始繳交紀錄。'+(!p.active&&p.scope==='單次'?'\n若另有長期免催繳，仍不列入待催繳。':'')+'\n3 分鐘內確認或取消。',[
+    lb2Button_('確認送出','確認設定作業 '+token),lb2Button_('取消','取消免催繳設定')
+  ]);
+}
+function lbhweConfirm_(u,uid,token){
+  lbhweRequire_(u);
+  const cache=CacheService.getScriptCache(),d=lbhwePending_(uid);
+  if(!d||d.token!==token||Date.now()-d.at>180000||JSON.stringify(d.actor)!==JSON.stringify([u.group,u.name,u.bindingId]))lb2Fail_('免催繳確認已失效，請重新設定。');
+  const p=d.plan,args=[...(p.topic?[p.topic]:[]),p.group,p.name,...(p.active&&p.reason?[p.reason]:[])];
+  const fresh=lbhwePlan_(u,p.cmd,args);
+  if(JSON.stringify(fresh)!==JSON.stringify(p)||d.write!==lb2Writes_(uid)){cache.remove(lbhweCacheKey_(uid));lb2Fail_('資料或寫入模式已變更，請重新預覽。');}
+  cache.remove(lbhweCacheKey_(uid));
+  if(!d.write)return lb2Result_('免催繳預覽確認成功，未寫入正式資料。');
+  try{
+    const ss=lb2SS_(),sh=ss.getSheetByName(LBHWE_SHEET_)||ss.insertSheet(LBHWE_SHEET_);
+    if(!sh.getLastRow())sh.appendRow(LBHWE_HEADERS_);
+    const old=lbhweState_().get(lbhweKey_(p.scope,p.topic,p.group,p.name));
+    if(old&&old.token===token)return lb2Result_('本次設定已受理，請查詢免催繳名單。');
+    sh.appendRow([token,new Date(),p.scope,attendanceText_(p.topic),attendanceText_(p.group),attendanceText_(p.name),p.active?'免催繳':'恢復催繳',attendanceText_(p.reason),attendanceText_(u.group),attendanceText_(u.name)]);
+    SpreadsheetApp.flush();
+    return lb2Result_('已更新免催繳設定。\n'+p.group+' '+p.name+'\n'+(p.topic||'所有作業')+'：'+(p.active?'免催繳':'恢復催繳')+'\n原始作業繳交狀態未變更。',[lb2Button_('免催繳管理','免催繳管理')]);
+  }catch(e){return lb2Result_('免催繳設定結果尚未確認，請先查詢名單，勿重複送出。');}
+}
+function lbhweRoute_(u,uid,text){
+  lbhweRequire_(u);
+  const [cmd,...a]=text.split(/[｜|]/).map(x=>x.trim());
+  if(cmd==='免催繳管理')return lbhweMenu_();
+  if(cmd==='取消免催繳設定'){CacheService.getScriptCache().remove(lbhweCacheKey_(uid));return lb2Result_('已取消免催繳設定。');}
+  if(cmd==='長期免催繳名單')return lbhweList_(u,'',a.length?lbhwaNum_(a[0],10000):0,true);
+  if(cmd==='免催繳名單'||cmd==='完整未交名單'){
+    if(!a.length)return lbhwaTopics_(cmd);
+    if(a[0]==='#頁')return lbhwaTopics_(cmd,lbhwaNum_(a[1],1000));
+    const page=a.length>1?lbhwaNum_(a[1],10000):0;
+    return cmd==='免催繳名單'?lbhweList_(u,a[0],page,false):lbhwaReport_(u,cmd,a[0],page);
+  }
+  const long=cmd.includes('長期'),cancel=cmd.startsWith('取消');
+  if(!long&&!a.length)return lbhwaTopics_(cmd);
+  if(!long&&a[0]==='#頁')return lbhwaTopics_(cmd,lbhwaNum_(a[1],1000));
+  if(long&&!a.length||!long&&a.length===1){
+    if(!long)lbhwaFind_(a[0]);
+    return lb2Result_('請輸入：\n'+cmd+'｜'+(long?'':a[0]+'｜')+'組別｜姓名'+(cancel?'':'｜原因（可省略）')+'\n例如：\n'+cmd+'｜'+(long?'':a[0]+'｜')+'第一組｜王小明'+(cancel?'':'｜暫不催繳'),[lb2Button_('免催繳管理','免催繳管理')]);
+  }
+  return lbhwePreview_(u,uid,cmd,a.slice());
 }
