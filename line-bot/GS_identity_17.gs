@@ -1596,23 +1596,23 @@ function lb2AnnRead_(a,site){
   if(!visible.length)return lb2Result_('目前沒有公告。',[],site);
   const page=String(a[0]||'0'),part=String(a[1]||'0');
   if(a.length>2||!/^\d{1,5}$/.test(page)||!/^\d{1,5}$/.test(part)||+page>=visible.length)lb2Fail_('公告頁碼無效，請重新查詢。');
-  const r=visible[+page],attachments=lb2AnnAttachments_(r[3]),start=+part*3,selected=attachments.slice(start,start+3);
+  const r=visible[+page],attachments=lb2AnnAttachments_(r[3]),start=+part*2,selected=attachments.slice(start,start+2);
   if(+part&&start>=attachments.length)lb2Fail_('附件頁碼無效。');
   const images=[],links=[];
   for(const item of selected){
     const image=lb2AnnImage_(item);
     if(image)images.push(image);
-    links.push(item.label+'\n'+item.url);
+    links.push(item.label+(!image&&/\.(?:jpe?g|png)$/i.test(item.label)?'（請點連結查看原圖）':'')+'\n'+item.url);
   }
   const buttons=[];
-  if(start+3<attachments.length)buttons.push(lb2Button_('更多附件','最新公告｜'+page+'｜'+(+part+1)));
+  if(start+2<attachments.length)buttons.push(lb2Button_('更多附件','最新公告｜'+page+'｜'+(+part+1)));
   if(+part)buttons.push(lb2Button_('上一批附件','最新公告｜'+page+'｜'+(+part-1)));
   if(+page+1<visible.length)buttons.push(lb2Button_('下一則公告','最新公告｜'+(+page+1)+'｜0'));
   if(+page)buttons.push(lb2Button_('上一則公告','最新公告｜'+(+page-1)+'｜0'));
   const time=r[0] instanceof Date?Utilities.formatDate(r[0],'Asia/Taipei','yyyy/MM/dd HH:mm'):String(r[0]||'');
-  const message=String(r[1]||'')+'\n'+time+'\n\n'+String(r[2]||'')+(attachments.length?'\n\n附件 '+(start+1)+'–'+Math.min(start+3,attachments.length)+'／'+attachments.length+'\n'+links.join('\n\n'):'');
+  const message=String(r[1]||'')+'\n'+time+'\n\n'+String(r[2]||'')+(attachments.length?'\n\n附件 '+(start+1)+'–'+Math.min(start+2,attachments.length)+'／'+attachments.length+'\n'+links.join('\n\n'):'');
   // Keep full file links as separate text messages; Flex summary may be truncated by LINE.
-  return {...lb2Result_(String(r[1]||'')+'\n'+time+'\n\n'+String(r[2]||'').slice(0,3000),buttons,site),announcementText:message.slice(0,4900),announcementLinks:links,announcementImages:images};
+  return {...lb2Result_(String(r[1]||'')+'\n'+time+'\n\n'+String(r[2]||'').slice(0,3000)+(String(r[2]||'').length>3000?'\n（完整內容請開啟正式網站）':''),buttons,site),announcementText:message.slice(0,4900),announcementLinks:links,announcementImages:images};
 }
 
 function lbstRoute_(u,parts){
