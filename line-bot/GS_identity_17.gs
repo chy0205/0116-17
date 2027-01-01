@@ -151,14 +151,13 @@ function lb2BonusSheet_(){
 
  // Indonesian attendance report: only explicit hadir is actionable.
 function lb2AttendanceReportCandidate_(text){
-  return /(?:^|\n)\s*Nama[ \t]+lapor[ \t]*(?:\r?\n|$)/i.test(text)||/^(?:【批次出席】|批次出席)(?:\s|$)/.test(text);
+  return /(?:^|\n)\s*Nama[ \t]+lapor[ \t]*(?:\r?\n|$)/i.test(text);
 }
 function lb2AttendanceReportParse_(text){
   const lines=text.replace(/\r\n?/g,'\n').split('\n');
   const header=lines.findIndex(l=>/^\s*Nama[ \t]+lapor\s*$/i.test(l));
-  const explicit=/^(?:【批次出席】|批次出席)\s*$/.test(lines[0].trim());
-  if(header<0&&!explicit)lb2Fail_('找不到出席名單表頭 Nama lapor。');
-  const top=lines.slice(0,header>=0?header:1).join('\n');
+  if(header<0)lb2Fail_('找不到出席名單表頭 Nama lapor。');
+  const top=lines.slice(0,header).join('\n');
   const dates=[...top.matchAll(/\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/g)];
   if(dates.length!==1)lb2Fail_('請在表頭保留唯一回報日期（日/月/年）。');
   const [,d,m,y]=dates[0], dt=new Date(Date.UTC(+y,+m-1,+d));
@@ -170,7 +169,7 @@ function lb2AttendanceReportParse_(text){
   const names=[],blank=[],seen=new Set();
   for(const raw of lines.slice(header+1)){
     const line=raw.trim();if(!line)continue;
-    const match=/^(?:\d{1,5}[ \t.、]*)?([\p{Script=Han}]+(?:[ \t\u3000]+[\p{Script=Han}]+)*)(?:[ \t\u3000]+(hadir|正常出席))?$/iu.exec(line);
+    const match=/^(?:\d{1,5}[ \t.、]*)?([\p{Script=Han}]+(?:[ \t\u3000]+[\p{Script=Han}]+)*?)(?:[ \t\u3000]+(hadir|正常出席))?$/iu.exec(line);
     if(!match)lb2Fail_('無法辨識名單列：'+line.slice(0,80)+'。請修正後重貼，未寫入。');
     const name=match[1].trim(),key=lb2NameKey_(name);
     if(seen.has(key))lb2Fail_('名單有重複姓名：'+name+'，請核對後重貼。');
