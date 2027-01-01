@@ -182,6 +182,9 @@ function lb2AttendanceReportParse_(text){
 function lb2AttendanceReportPlan_(u,text){
   lb2Require_(u,['admin','teacher','leader']);
   const parsed=lb2AttendanceReportParse_(text),today=lb2Date_();
+  const header=text.split(/\r?\n/).slice(0,text.split(/\r?\n/).findIndex(l=>/^\s*Nama[ \t]+lapor\s*$/i.test(l))).join('\n');
+  const terms=[...header.matchAll(/\bCHB[ \t]*(\d{1,2})\b/gi)].map(m=>m[1].padStart(2,'0'));
+  if(terms.some(t=>t!=='17'))lb2Fail_('回報班期與目前平台 17 不符，未送出。請先切換至正確班期。');
   if(parsed.date>today)lb2Fail_('不能預先登記未來日期的出席。');
   const sheet=lb2SS_().getSheetByName('簽到'+parsed.date);
   if(parsed.date!==today&&!sheet)lb2Fail_('找不到指定日期的正式簽到工作表：'+parsed.date+'；未寫入，請核對日期。');
