@@ -125,11 +125,11 @@ function lb2Users_(){
     cmp(String(a[1]).trim(),String(b[1]).trim()));
 }
 function lb2Menu_(u,uid){
-  const labels=['我的帳號','出席狀態','簽到','最新公告'];
+  const labels=['我的帳號','出席狀態','簽到','最新公告','統計圖表'];
   if(uid&&lbhwEnabled_(uid))labels.push('交作業');
   if(uid&&lbhwaManageEnabled_(uid))labels.push(lbhwaAdmin_(u)?'設定作業':'作業紀錄');
   if(u.roles.some(r=>['admin','teacher'].includes(r)))labels.push('考試狀態');
-  if(lb2IsStaff_(u))labels.push('組員名單','請假','修改出席','加分','批次加分');
+  if(lb2IsStaff_(u))labels.push('代為簽到','組員名單','請假','修改出席','加分','批次加分');
   if(u.roles.some(r=>['admin','teacher'].includes(r)))labels.push('發布公告','設定考試');
   return lb2Result_('崇華整合管理系統｜十七期\n'+u.group+' '+u.name+'｜'+u.roles.map(r=>LB2_ROLES_[r]).join('、')+'\n請選擇功能。',labels.map(s=>lb2Button_(s,s)));
 }
@@ -189,6 +189,7 @@ function lb2Plan_(u,parts){
       plan.bonusSheet=lb2BonusSheet_();
       plan.summary='加分：'+t.group+' '+t.name+'\n分數：+'+plan.points+'\n原因：'+plan.reason+'\n加分頁：'+(plan.bonusSheet||'尚無加分頁，將依原系統建立');
     }else{
+      if(t.group===t.name)lb2Fail_('組別加分帳號不能修改出席。');
       if(!(cmd==='請假'?LB2_STATUS_.slice(2):LB2_STATUS_).includes(a[2]))lb2Fail_('狀態不正確。');
       plan.status=a[2];plan.old=lb2Attendance_(t.group,t.name);
       if(a[3]==='保留'&&cmd==='修改出席'){plan.keepReason=true;}else{plan.reason=lb2OwnText_(a[3],300,'原因');}
@@ -318,7 +319,7 @@ function lb2Guide_(u,uid,parts){
   }
   if(!['選組','選人','選狀態','選備註'].includes(cmd))return null;
   lb2Require_(u,['admin','teacher','leader']);
-  if(!['請假','修改出席','加分'].includes(kind))lb2Fail_('不支援的操作。');
+  if(!['請假','修改出席','加分','代為簽到'].includes(kind))lb2Fail_('不支援的操作。');
   if(cmd==='選組'||cmd==='選人'||cmd==='選狀態'){
     const c=CacheService.getScriptCache();c.remove(lb2GuideKey_(uid));c.remove(lb2PendingKey_(uid));
   }
@@ -335,15 +336,22 @@ function lb2Guide_(u,uid,parts){
   if(cmd==='選人'){
     if(a.length!==3)lb2Fail_('格式錯誤。');
     const group=lb2Group_(u,a[1]);
-    const names=lb2Users_().filter(r=>String(r[0]||'').trim()===group).map(r=>String(r[1]||'').trim()).filter(v=>v&&!/[|｜]/.test(v));
+    const names=lb2Users_().filter(r=>String(r[0]||'').trim()===group).map(r=>String(r[1]||'').trim()).filter(v=>v&&!/[|｜]/.test(v)&&(kind!=='代為簽到'||v!==group));
     const page=lb2Page_(names,a[2]),make=i=>'選人｜'+kind+'｜'+group+'｜'+i;
     const buttons=page.items.map(n=>lb2Button_(n.slice(0,20),'選狀態｜'+kind+'｜'+group+'｜'+n));
     if(page.prev)buttons.push(lb2Button_('上一頁',make(page.index-1)));
     if(page.next)buttons.push(lb2Button_('下一頁',make(page.index+1)));
     if(u.roles.some(r=>['admin','teacher'].includes(r)))buttons.push(lb2Button_('其他組別','選組｜'+kind+'｜0'));
+    if(kind==='代為簽到')return lb2Result_(group+'｜代為簽到\n請選擇組員，或輸入「姓名 正常出席」。',buttons);
     return lb2Result_(group+'｜'+kind+'\n請選擇組員（共 '+names.length+' 人）。\n亦可直接輸入：'+kind+'｜姓名｜'+(kind==='加分'?'分數':'狀態')+'｜原因'+(kind==='加分'?'\n也可直接貼上「【加分回報】」多行表格。':''),buttons);
   }
   if(a.length<3)lb2Fail_('格式錯誤。');
+  if(kind==='代為簽到'){
+    if(cmd!=='選狀態'||a.length!==3)lb2Fail_('格式錯誤。');
+    const t=lb2Target_(u,a[1],a[2]);
+    if(t.group===t.name)lb2Fail_('組別加分帳號不能簽到。');
+    return lb2Preview_(u,uid,['修改出席',t.group,t.name,'正常出席','保留']);
+  }
   const target=lb2Target_(u,a[1],a[2]),values=kind==='請假'?LB2_STATUS_.slice(2):kind==='修改出席'?LB2_STATUS_:['5','10','20'];
   if(cmd==='選狀態'){
     if(a.length!==3)lb2Fail_('格式錯誤。');
@@ -676,11 +684,11 @@ function lineBotCommand_(p){
       const u=lb2Actor_(uid),content=text.replace(/^解析測試[ \t\u3000]+/,'');
       lb2Require_(u,['admin','teacher','leader']);
       const r=lb2Natural_(u,uid,content,true);
-      return lb2Result_('17 LINE 聊天後端版本：17-homework-exempt-r1\n'+(r?r.message:'未找到可操作的姓名或格式。請核對正式名單與組別。')+'\n此功能不會寫入資料。');
+      return lb2Result_('17 LINE 聊天後端版本：17-stats-attendance-r1\n'+(r?r.message:'未找到可操作的姓名或格式。請核對正式名單與組別。')+'\n此功能不會寫入資料。');
     }
     if(['LINE版本','系統版本','LINE 版本'].includes(text)){
       const u=lb2Actor_(uid);
-      return lb2Result_('17 LINE 聊天後端版本：17-homework-exempt-r1\n目前帳號：'+u.group+' '+u.name+'\n權限：'+u.roles.map(r=>LB2_ROLES_[r]).join('、')+'\n正式寫入：'+(lb2Writes_(uid)?'已開啟':'未開啟'));
+      return lb2Result_('17 LINE 聊天後端版本：17-stats-attendance-r1\n目前帳號：'+u.group+' '+u.name+'\n權限：'+u.roles.map(r=>LB2_ROLES_[r]).join('、')+'\n正式寫入：'+(lb2Writes_(uid)?'已開啟':'未開啟'));
     }
     const match=/^(確認|取消) ([a-f0-9]{32})$/.exec(text);
     if(match)return v2WithLock(()=>lb2Confirm_(lb2Actor_(uid),uid,match[2],match[1]==='取消'));
@@ -691,6 +699,13 @@ function lineBotCommand_(p){
     if(/^加分[ \t\u3000]+/.test(text)&&!/^加分[ \t\u3000]+[|｜]/.test(text))
       return v2WithLock(()=>lb2SpaceBonus_(lb2Actor_(uid),uid,text));
     const parts=text.split(/[|｜]/).map(v=>v.trim()),cmd=parts[0];
+    if(['統計圖表','出席圖表','作業圖表','加分圖表','成績圖表'].includes(cmd)){
+      const u=lb2Actor_(uid);const c=CacheService.getScriptCache();c.remove(lb2GuideKey_(uid));c.remove(lb2PendingKey_(uid));return lbstRoute_(u,parts);
+    }
+    if(cmd==='代為簽到'){
+      if(parts.length!==1)lb2Fail_('請輸入「姓名 正常出席」或點選代為簽到。');
+      return v2WithLock(()=>{const u=lb2Actor_(uid);lb2Require_(u,['admin','teacher','leader']);return lb2Guide_(u,uid,['選人',cmd,u.group,'0']);});
+    }
     const writeKinds=['請假','修改出席','加分','發布公告','立即開考','考試時間','關閉考試'];
     if(writeKinds.includes(cmd)&&!(parts.length===1&&['請假','修改出席','加分','發布公告','考試時間'].includes(cmd))){
       return v2WithLock(()=>lb2Preview_(lb2Actor_(uid),uid,parts));
@@ -975,7 +990,7 @@ function lbhwRoute_(uid,payload){
   const confirm=/^確認作業 ([a-f0-9]{32})$/.exec(text);
   if(confirm)return lbhwSubmit_(u,uid,d,confirm[1]);
   // A normal menu command explicitly pauses homework; resuming never loses the existing draft.
-  if(!special&&/^(?:選單|測試|測試選單|功能|我的帳號|簽到|出席狀態|最新公告|組員名單|組別清單|考試狀態|加分|批次加分|請假|修改出席|發布公告|設定考試|考試時間|關閉考試|立即開考|LINE版本|LINE 版本|系統版本)(?:$|[|｜ 　])|^【(?:加分回報|批次加分)】|^(確認|取消) [a-f0-9]{32}$/.test(text)){
+  if(!special&&/^(?:選單|測試|測試選單|功能|我的帳號|簽到|出席狀態|最新公告|組員名單|組別清單|考試狀態|統計圖表|出席圖表|作業圖表|加分圖表|成績圖表|代為簽到|加分|批次加分|請假|修改出席|發布公告|設定考試|考試時間|關閉考試|立即開考|LINE版本|LINE 版本|系統版本)(?:$|[|｜ 　])|^【(?:加分回報|批次加分)】|^(確認|取消) [a-f0-9]{32}$/.test(text)){
     d.paused=true;lbhwSave_(uid,d);return null;
   }
   if(text==='取消作業'){lbhwClear_(uid);return lb2Result_('作業草稿已取消，未繳交；已上傳到 Drive 的檔案不會自動刪除。');}
@@ -1404,4 +1419,120 @@ function lbhweRoute_(u,uid,text){
     return lb2Result_('請輸入：\n'+cmd+'｜'+(long?'':a[0]+'｜')+'組別｜姓名'+(cancel?'':'｜原因（可省略）')+'\n例如：\n'+cmd+'｜'+(long?'':a[0]+'｜')+'第一組｜王小明'+(cancel?'':'｜暫不催繳'),[lb2Button_('免催繳管理','免催繳管理')]);
   }
   return lbhwePreview_(u,uid,cmd,a.slice());
+}
+
+// LINE read-only charts. All queries remain scoped to the authenticated formal account.
+function lbstKey_(g,n){return JSON.stringify([String(g||'').trim(),String(n||'').trim()]);}
+function lbstScope_(u,scope){
+  if(scope==='本人')return '本人';
+  if(scope!=='班級'||!lb2IsStaff_(u))lb2Fail_('權限不足。');
+  return lbhwaAdmin_(u)?'全班':'本組';
+}
+function lbstRoster_(u,scope){
+  const own=lbstScope_(u,scope);
+  return lb2Users_().map(r=>({g:String(r[0]).trim(),n:String(r[1]).trim()}))
+    .filter(r=>r.g!==r.n&&(own==='全班'||r.g===u.group)&&(own!=='本人'||r.n===u.name));
+}
+function lbstRows_(sh,cols){
+  if(!sh||sh.getLastRow()<2)return [];
+  if(sh.getLastColumn()<cols)lb2Fail_('統計工作表欄位不足，請管理員核對。');
+  return sh.getRange(2,1,sh.getLastRow()-1,cols).getValues();
+}
+function lbstPage_(list,p,size=6){
+  if(!/^\d{1,4}$/.test(String(p||'0')))lb2Fail_('頁碼錯誤。');
+  const index=Number(p||0),start=index*size;
+  if(index&&start>=list.length)lb2Fail_('沒有更多資料。');
+  return {items:list.slice(start,start+size),index,total:list.length,pages:Math.max(1,Math.ceil(list.length/size))};
+}
+function lbstNav_(page,prefix,scope){
+  const b=[];
+  if(page.index>0)b.push(lb2Button_('上一頁',prefix+'｜'+(page.index-1)));
+  if(page.index+1<page.pages)b.push(lb2Button_('下一頁',prefix+'｜'+(page.index+1)));
+  b.push(lb2Button_('返回統計','統計圖表｜'+scope));
+  return b;
+}
+function lbstChart_(title,rows,buttons){
+  const chart=rows.map(r=>({label:String(r.label).slice(0,100),detail:String(r.detail).slice(0,180),segments:r.segments.map(s=>({value:s[0],color:s[1]}))}));
+  return {...lb2Result_(title+'\n'+(chart.map(r=>r.label+'：'+r.detail).join('\n')||'沒有紀錄。'),buttons),chart,chartTitle:title};
+}
+function lbstPick_(title,list,cmd,scope,page){
+  const p=lbstPage_(list,page,8),prefix=cmd+'｜'+scope;
+  return lb2Result_(title+'\n'+(p.total?'第 '+(p.index+1)+' / '+p.pages+' 頁':'沒有資料。'),[
+    ...p.items.map(s=>lb2Button_(s.slice(0,20),prefix+'｜'+s+'｜0')),
+    ...(p.index?[lb2Button_('上一頁',prefix+'｜#頁｜'+(p.index-1))]:[]),
+    ...(p.index+1<p.pages?[lb2Button_('下一頁',prefix+'｜#頁｜'+(p.index+1))]:[]),
+    lb2Button_('返回統計','統計圖表｜'+scope)]);
+}
+function lbstGroup_(roster,scope){
+  const m=new Map();
+  for(const r of roster){const k=scope==='本人'?'本人':r.g;if(!m.has(k))m.set(k,[]);m.get(k).push(r);}
+  return [...m.entries()];
+}
+function lbstMain_(u,scope){
+  const title=lbstScope_(u,scope);
+  const buttons=['出席圖表','作業圖表','加分圖表','成績圖表'].map(s=>lb2Button_(s,s+'｜'+scope));
+  if(lb2IsStaff_(u))buttons.push(lb2Button_(scope==='本人'?'班級統計':'個人統計','統計圖表｜'+(scope==='本人'?'班級':'本人')));
+  return lb2Result_(title+'統計圖表\n請選擇項目。統計僅讀取正式資料。',buttons);
+}
+function lbstRoute_(u,parts){
+  const [cmd,requested,selection,page='0']=parts,scope=requested||(lb2IsStaff_(u)?'班級':'本人'),label=lbstScope_(u,scope);
+  if(cmd==='統計圖表')return lbstMain_(u,scope);
+  if(parts.length>4)lb2Fail_('統計指令格式錯誤。');
+  const ss=lb2SS_(),sheets=ss.getSheets().map(s=>s.getName());
+  const attend=sheets.filter(n=>/^簽到\d{4}\/\d{2}\/\d{2}$/.test(n)).sort().reverse();
+  const bonus=sheets.filter(n=>n.startsWith('加分_')).sort().reverse();
+  const exams=sheets.filter(n=>/^結果\d{4}\/\d{2}$/.test(n)).sort().reverse();
+  const lists={'出席圖表':[...new Set(attend.map(s=>s.slice(2,9)))],'作業圖表':cmd==='作業圖表'?lbhwConfigTopicsForStats_(ss):[],'加分圖表':bonus,'成績圖表':exams.map(s=>s.slice(2))};
+  const list=lists[cmd];
+  if(!list)lb2Fail_('不支援的統計項目。');
+  if(!selection||selection==='#頁')return lbstPick_(label+cmd+'｜請選擇'+(cmd==='作業圖表'?'作業':cmd==='加分圖表'?'加分頁':'月份'),list,cmd,scope,page);
+  if(!list.includes(selection))lb2Fail_('找不到指定統計資料，請重新選擇。');
+  const roster=lbstRoster_(u,scope),ids=new Set(roster.map(r=>lbstKey_(r.g,r.n))),prefix=cmd+'｜'+scope+'｜'+selection;
+  if(cmd==='出席圖表'){
+    const dates=attend.filter(s=>s.slice(2,9)===selection),p=lbstPage_(dates,page),rows=p.items.map(name=>{
+      const last=new Map();
+      for(const r of lbstRows_(ss.getSheetByName(name),4)){const id=lbstKey_(r[1],r[2]);if(ids.has(id))last.set(id,String(r[3]||'').trim());}
+      const states=[0,0,0,0,0];for(const id of ids){const v=last.get(id);states[v==='正常出席'?0:v==='晚到'?1:['公假','事假','病假'].includes(v)?2:v?3:4]++;}
+      const [normal,late,leave,other,none]=states,n=ids.size;
+      return {label:name.slice(2),detail:(n?Math.round(100*(normal+late)/n):0)+'%｜正常 '+normal+'、晚到 '+late+'、請假 '+leave+'、其他 '+other+'、未記錄 '+none,segments:[[normal,'green'],[late,'amber'],[leave,'blue'],[other,'red'],[none,'gray']]};
+    });
+    return lbstChart_(label+'出席圖表｜'+selection+'\n出席率＝正常＋晚到／目前正式名單；未記錄不等同缺席。\n第 '+(p.index+1)+' / '+p.pages+' 頁',rows,lbstNav_(p,prefix,scope));
+  }
+  if(cmd==='作業圖表'){
+    const done=new Set(lbstRows_(ss.getSheetByName('作業_'+selection),3).filter(r=>r[0]).map(r=>lbstKey_(r[1],r[2]))),ex=lbhweState_();
+    const groups=lbstGroup_(roster,scope),p=lbstPage_(groups,page),rows=p.items.map(([g,rr])=>{
+      let yes=0,exempt=0,no=0;
+      for(const r of rr){if(done.has(lbstKey_(r.g,r.n)))yes++;else if(lbhweActive_(ex,selection,r.g,r.n))exempt++;else no++;}
+      return {label:g,detail:Math.round(100*yes/rr.length)+'%｜已交 '+yes+'、待催 '+no+'、免催 '+exempt,segments:[[yes,'green'],[no,'amber'],[exempt,'gray']]};
+    });
+    const yes=roster.filter(r=>done.has(lbstKey_(r.g,r.n))).length,exempt=roster.filter(r=>!done.has(lbstKey_(r.g,r.n))&&lbhweActive_(ex,selection,r.g,r.n)).length;
+    return lbstChart_(label+'作業圖表｜'+selection+'\n共 '+roster.length+' 人：已交 '+yes+'、待催 '+(roster.length-yes-exempt)+'、免催 '+exempt+'\n繳交率＝已交／目前名單（免催仍算未交）。第 '+(p.index+1)+' / '+p.pages+' 頁',rows,lbstNav_(p,prefix,scope));
+  }
+  if(cmd==='加分圖表'){
+    const totals=new Map(),groups=new Set(roster.map(r=>r.g));
+    for(const r of lbstRows_(ss.getSheetByName(selection),4)){
+      const g=String(r[1]||'').trim(),n=String(r[2]||'').trim(),v=Number(r[3]);
+      if(!r[0]||r[3]===''||!Number.isFinite(v)||!(ids.has(lbstKey_(g,n))||scope==='班級'&&g===n&&groups.has(g)))continue;
+      const k=scope==='本人'?'本人':g;totals.set(k,(totals.get(k)||0)+v);
+    }
+    const all=lbstGroup_(roster,scope).map(([g])=>[g,totals.get(g)||0]).sort((a,b)=>b[1]-a[1]);
+    const max=Math.max(1,...all.map(r=>Math.abs(r[1]))),p=lbstPage_(all,page);
+    return lbstChart_(label+'加分圖表｜'+selection+'\n合計 '+all.reduce((s,r)=>s+r[1],0)+' 分（班級含組別加分）\n第 '+(p.index+1)+' / '+p.pages+' 頁',p.items.map(([g,v])=>({label:g,detail:v+' 分',segments:[[Math.abs(v)/max*100,v<0?'red':'green'],[(1-Math.abs(v)/max)*100,'gray']]})),lbstNav_(p,prefix,scope));
+  }
+  const sh=ss.getSheetByName('結果'+selection);
+  const header=sh&&sh.getLastRow()?sh.getRange(1,1,1,sh.getLastColumn()).getValues()[0].map(String):[];
+  const cols=['組別','姓名','科目','分數'].map(k=>header.indexOf(k));
+  if(cols.some(c=>c<0))lb2Fail_('成績欄位不符，請管理員核對。');
+  const records=lbstRows_(sh,Math.max(...cols)+1),subjects=new Map();
+  for(const r of records){const [g,n,subject,raw]=cols.map(i=>r[i]),score=Number(raw);
+    if(!ids.has(lbstKey_(g,n))||raw===''||raw==null||!subject||!Number.isFinite(score))continue;
+    const t=subjects.get(String(subject))||{sum:0,count:0};t.sum+=score;t.count++;subjects.set(String(subject),t);
+  }
+  const all=[...subjects].map(([label,t])=>({label,avg:t.sum/t.count,count:t.count})).sort((a,b)=>a.label.localeCompare(b.label));
+  const max=Math.max(1,...all.map(t=>Math.abs(t.avg))),p=lbstPage_(all,page);
+  return lbstChart_(label+'成績圖表｜'+selection+'\n依正式成績各科平均原始分數（含重考，不是百分比）。\n第 '+(p.index+1)+' / '+p.pages+' 頁',p.items.map(t=>({label:t.label,detail:(Math.round(t.avg*10)/10)+' 分｜'+t.count+' 筆',segments:[[Math.abs(t.avg)/max*100,t.avg<0?'red':'green'],[(1-Math.abs(t.avg)/max)*100,'gray']]})),lbstNav_(p,prefix,scope));
+}
+// Read only topic names; malformed question definitions must not block attendance/score charts.
+function lbhwConfigTopicsForStats_(ss){
+  return [...new Set(lbstRows_(ss.getSheetByName('HomeworkSettings'),1).map(r=>String(r[0]||'').trim()).filter(n=>n&&!/[|｜]/.test(n)))];
 }
