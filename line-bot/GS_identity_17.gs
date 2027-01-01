@@ -726,12 +726,7 @@ function lb2Read_(u,parts,uid){
     const message=group+'（'+names.length+' 人）\n'+names.slice(0,100).join('、')+(names.length>100?'\n完整名單請至網站查看。':'')+'\n可輸入：出席狀態｜姓名';
     return lb2Result_(message,u.roles.some(r=>['admin','teacher'].includes(r))?[lb2Button_('組別清單','組別清單')]:[]);
   }
-  if(cmd==='最新公告'&&a.length===0){
-    const sh=lb2SS_().getSheetByName('Bulletin');
-    const rows=sh&&sh.getLastRow()>1?sh.getRange(2,1,sh.getLastRow()-1,5).getValues():[];
-    const out=rows.reverse().filter(r=>String(r[4]||'Y').toUpperCase()!=='N').slice(0,3).map(r=>String(r[1]||'')+'\n'+String(r[2]||'').slice(0,1000));
-    return lb2Result_(out.length?out.join('\n\n────────\n\n'):'目前沒有公告。',[],'https://chy0205.github.io/0116-17/');
-  }
+  if(cmd==='最新公告')return lb2AnnRead_(a,'https://chy0205.github.io/0116-17/');
   if(cmd==='考試狀態'&&a.length===0){
     const c=lb2Config_(),open=v4QuizWindow(c);
     return lb2Result_('隨堂測驗：'+(open?'開放中':'未開放')+'\n'+LB2_EXAM_.filter(k=>c[k]).map(k=>k+'：'+(c[k].start||'未設定')+' ～ '+(c[k].end||'未設定')).join('\n'),[],open?'https://chy0205.github.io/0116-17/':'');
@@ -762,11 +757,11 @@ function lineBotCommand_(p){
       const u=lb2Actor_(uid),content=text.replace(/^解析測試[ \t\u3000]+/,'');
       lb2Require_(u,['admin','teacher','leader']);
       const r=lb2Natural_(u,uid,content,true);
-      return lb2Result_('17 LINE 聊天後端版本：17-batch-attendance-r1\n'+(r?r.message:'未找到可操作的姓名或格式。請核對正式名單與組別。')+'\n此功能不會寫入資料。');
+      return lb2Result_('17 LINE 聊天後端版本：17-image-announcement-r1\n'+(r?r.message:'未找到可操作的姓名或格式。請核對正式名單與組別。')+'\n此功能不會寫入資料。');
     }
     if(['LINE版本','系統版本','LINE 版本'].includes(text)){
       const u=lb2Actor_(uid);
-      return lb2Result_('17 LINE 聊天後端版本：17-batch-attendance-r1\n目前帳號：'+u.group+' '+u.name+'\n權限：'+u.roles.map(r=>LB2_ROLES_[r]).join('、')+'\n正式寫入：'+(lb2Writes_(uid)?'已開啟':'未開啟'));
+      return lb2Result_('17 LINE 聊天後端版本：17-image-announcement-r1\n目前帳號：'+u.group+' '+u.name+'\n權限：'+u.roles.map(r=>LB2_ROLES_[r]).join('、')+'\n正式寫入：'+(lb2Writes_(uid)?'已開啟':'未開啟'));
     }
     const match=/^(確認|取消) ([a-f0-9]{32})$/.exec(text);
     if(match)return v2WithLock(()=>lb2Confirm_(lb2Actor_(uid),uid,match[2],match[1]==='取消'));
@@ -1552,6 +1547,74 @@ function lbstMain_(u,scope){
   if(lb2IsStaff_(u))buttons.push(lb2Button_(scope==='本人'?'班級統計':'個人統計','統計圖表｜'+(scope==='本人'?'班級':'本人')));
   return lb2Result_(title+'統計圖表\n請選擇項目。統計僅讀取正式資料。',buttons);
 }
+
+function lb2JpegChart_(title,selection,rows){
+  if(!rows.length)return null;
+  if(rows.length>70)lb2Fail_('顯示組別超過70組，請調整網站顯示設定。');
+  const palette=['#3478A7','#C69A35','#398467','#C66D90','#D68142','#8873AE','#809B50','#36A09A','#C65F59','#7C80BE'];
+  const data=Charts.newDataTable().addColumn(Charts.ColumnType.STRING,'組別／分數');
+  rows.forEach((r,i)=>data.addColumn(Charts.ColumnType.NUMBER,'組別'+(i+1)));
+  rows.forEach((r,i)=>data.addRow([r[0]+'　'+r[1].toLocaleString('en-US'),...rows.map((_,j)=>i===j?r[1]:0)]));
+  const chart=Charts.newBarChart().setDataTable(data.build()).setDimensions(1100,Math.max(420,190+rows.length*66))
+    .setTitle(title+'｜加分統計圖表\n'+selection.replace(/^加分_/,'')+'　統計日期：'+lb2Date_())
+    .setColors(rows.map((_,i)=>palette[i%palette.length])).setStacked()
+    .setLegendPosition(Charts.Position.NONE).setBackgroundColor('#F8F4E9')
+    .setOption('titleTextStyle',{color:'#254C3D',fontSize:27,bold:true})
+    .setOption('vAxis',{direction:-1,textStyle:{fontSize:19,color:'#254C3D'}})
+    .setOption('hAxis',{textPosition:'none',gridlines:{color:'transparent'},baselineColor:'#C8B77B'})
+    .setOption('chartArea',{left:280,top:105,width:760,height:Math.max(250,rows.length*66)})
+    .setOption('bar',{groupWidth:'62%'}).build();
+  const blob=chart.getAs('image/jpeg'),bytes=blob.getBytes();
+  if(bytes.length>1000000||bytes.length<4||(bytes[0]&255)!==255||(bytes[1]&255)!==216)throw Error('JPEG unavailable');
+  return {mime:'image/jpeg',data:Utilities.base64Encode(bytes)};
+}
+function lb2AnnAttachments_(raw){
+  let list;try{list=JSON.parse(String(raw||'[]'));}catch(_){return [];}
+  if(!Array.isArray(list))return [];
+  return list.filter(x=>x&&typeof x.url==='string'&&/^https:\/\/[^\s<>]+$/i.test(x.url)&&x.url.length<=2000)
+    .map(x=>({label:String(x.label||'附件').slice(0,160),url:x.url}));
+}
+function lb2AnnImage_(a){
+  const drive=/^https:\/\/drive\.google\.com\/(?:file\/d\/([A-Za-z0-9_-]+)(?:\/|$)|(?:open|uc)\?[^#]*\bid=([A-Za-z0-9_-]+))/i.exec(a.url);
+  if(drive){
+    try{
+      const f=DriveApp.getFileById(drive[1]||drive[2]),mime=f.getMimeType(),access=f.getSharingAccess();
+      // Never copy a private or domain-restricted Drive attachment to a public LINE image URL.
+      if(![DriveApp.Access.ANYONE,DriveApp.Access.ANYONE_WITH_LINK].includes(access)||!['image/jpeg','image/png'].includes(mime)||f.getSize()>1000000)return null;
+      const bytes=f.getBlob().getBytes();
+      if(bytes.length>1000000)return null;
+      return {mime,data:Utilities.base64Encode(bytes)};
+    }catch(_){return null;}
+  }
+  if(/\.(?:jpe?g|png)(?:[?#]|$)/i.test(a.url))return {url:a.url};
+  return null;
+}
+function lb2AnnRead_(a,site){
+  const sh=lb2SS_().getSheetByName('Bulletin');
+  const rows=sh&&sh.getLastRow()>1?sh.getRange(2,1,sh.getLastRow()-1,5).getValues():[];
+  const visible=rows.reverse().filter(r=>String(r[4]||'Y').toUpperCase()!=='N');
+  if(!visible.length)return lb2Result_('目前沒有公告。',[],site);
+  const page=String(a[0]||'0'),part=String(a[1]||'0');
+  if(a.length>2||!/^\d{1,5}$/.test(page)||!/^\d{1,5}$/.test(part)||+page>=visible.length)lb2Fail_('公告頁碼無效，請重新查詢。');
+  const r=visible[+page],attachments=lb2AnnAttachments_(r[3]),start=+part*3,selected=attachments.slice(start,start+3);
+  if(+part&&start>=attachments.length)lb2Fail_('附件頁碼無效。');
+  const images=[],links=[];
+  for(const item of selected){
+    const image=lb2AnnImage_(item);
+    if(image)images.push(image);
+    links.push(item.label+'\n'+item.url);
+  }
+  const buttons=[];
+  if(start+3<attachments.length)buttons.push(lb2Button_('更多附件','最新公告｜'+page+'｜'+(+part+1)));
+  if(+part)buttons.push(lb2Button_('上一批附件','最新公告｜'+page+'｜'+(+part-1)));
+  if(+page+1<visible.length)buttons.push(lb2Button_('下一則公告','最新公告｜'+(+page+1)+'｜0'));
+  if(+page)buttons.push(lb2Button_('上一則公告','最新公告｜'+(+page-1)+'｜0'));
+  const time=r[0] instanceof Date?Utilities.formatDate(r[0],'Asia/Taipei','yyyy/MM/dd HH:mm'):String(r[0]||'');
+  const message=String(r[1]||'')+'\n'+time+'\n\n'+String(r[2]||'')+(attachments.length?'\n\n附件 '+(start+1)+'–'+Math.min(start+3,attachments.length)+'／'+attachments.length+'\n'+links.join('\n\n'):'');
+  // Keep full file links as separate text messages; Flex summary may be truncated by LINE.
+  return {...lb2Result_(String(r[1]||'')+'\n'+time+'\n\n'+String(r[2]||'').slice(0,3000),buttons,site),announcementText:message.slice(0,4900),announcementLinks:links,announcementImages:images};
+}
+
 function lbstRoute_(u,parts){
   const [cmd,requested,selection,page='0']=parts,scope=requested||(lb2IsStaff_(u)?'班級':'本人'),label=lbstScope_(u,scope);
   if(cmd==='統計圖表')return lbstMain_(u,scope);
@@ -1585,6 +1648,17 @@ function lbstRoute_(u,parts){
     });
     const yes=roster.filter(r=>done.has(lbstKey_(r.g,r.n))).length,exempt=roster.filter(r=>!done.has(lbstKey_(r.g,r.n))&&lbhweActive_(ex,selection,r.g,r.n)).length;
     return lbstChart_(label+'作業圖表｜'+selection+'\n共 '+roster.length+' 人：已交 '+yes+'、待催 '+(roster.length-yes-exempt)+'、免催 '+exempt+'\n繳交率＝已交／目前名單（免催仍算未交）。第 '+(p.index+1)+' / '+p.pages+' 頁',rows,lbstNav_(p,prefix,scope));
+  }
+  if(cmd==='加分圖表'&&scope==='班級'){
+    const stats=getBonusStats(selection,false);
+    if(!stats||stats.success!==true||!Array.isArray(stats.labels)||stats.sheetName!==selection)lb2Fail_('網站加分統計設定無法讀取，請核對正式後端。');
+    if(typeof bonusGroupSettings_!=='function')lb2Fail_('17期正式後端尚未提供顯示組別設定，請先更新網站後端。');
+    const rows=stats.labels.filter(g=>label==='全班'||g===u.group).map(g=>[String(g),Number(stats.latest[g])||0]);
+    const message='崇華十七期｜加分統計圖表\n'+selection+'\n'+rows.map(r=>r[0]+'：'+r[1]+' 分').join('\n');
+    const out=lb2Result_(message||'沒有資料。',[lb2Button_('返回統計','統計圖表｜'+scope)]);
+    if(!rows.length)return lb2Result_('目前設定沒有可顯示的組別。',out.buttons);
+    try{return {...out,bonusJpeg:lb2JpegChart_('崇華十七期',selection,rows)};}
+    catch(e){return {...out,message:message+'\n圖片暫時無法產生，以上為完整分數。'};}
   }
   if(cmd==='加分圖表'){
     const totals=new Map(),groups=new Set(roster.map(r=>r.g));
