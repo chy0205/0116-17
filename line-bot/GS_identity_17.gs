@@ -148,8 +148,82 @@ function lb2OwnText_(s,max,label){
 function lb2BonusSheet_(){
   return lb2SS_().getSheets().map(sh=>sh.getName()).filter(s=>s.indexOf('加分_')===0).sort((a,b)=>b.localeCompare(a))[0]||'';
 }
+
+ // Indonesian attendance report: only explicit hadir is actionable.
+function lb2AttendanceReportCandidate_(text){
+  return /(?:^|\n)\s*Nama[ \t]+lapor[ \t]*(?:\r?\n|$)/i.test(text)||/^(?:【批次出席】|批次出席)(?:\s|$)/.test(text);
+}
+function lb2AttendanceReportParse_(text){
+  const lines=text.replace(/\r\n?/g,'\n').split('\n');
+  const header=lines.findIndex(l=>/^\s*Nama[ \t]+lapor\s*$/i.test(l));
+  const explicit=/^(?:【批次出席】|批次出席)\s*$/.test(lines[0].trim());
+  if(header<0&&!explicit)lb2Fail_('找不到出席名單表頭 Nama lapor。');
+  const top=lines.slice(0,header>=0?header:1).join('\n');
+  const dates=[...top.matchAll(/\b(\d{1,2})\/(\d{1,2})\/(\d{4})\b/g)];
+  if(dates.length!==1)lb2Fail_('請在表頭保留唯一回報日期（日/月/年）。');
+  const [,d,m,y]=dates[0], dt=new Date(Date.UTC(+y,+m-1,+d));
+  if(dt.getUTCFullYear()!==+y||dt.getUTCMonth()!==+m-1||dt.getUTCDate()!==+d)lb2Fail_('回報日期無效。');
+  const date=y+'/'+m.padStart(2,'0')+'/'+d.padStart(2,'0');
+  const weekdays=['Minggu','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'];
+  const day=top.match(/\b(Minggu|Senin|Selasa|Rabu|Kamis|Jumat|Sabtu)\b/i);
+  const warning=day&&day[0].toLowerCase()!==weekdays[dt.getUTCDay()].toLowerCase()?'原文星期與日期不符；依數字日期預覽，請核對後才確認。':'';
+  const names=[],blank=[],seen=new Set();
+  for(const raw of lines.slice(header+1)){
+    const line=raw.trim();if(!line)continue;
+    const match=/^(?:\d{1,5}[ \t.、]*)?([\p{Script=Han}]+(?:[ \t\u3000]+[\p{Script=Han}]+)*)(?:[ \t\u3000]+(hadir|正常出席))?$/iu.exec(line);
+    if(!match)lb2Fail_('無法辨識名單列：'+line.slice(0,80)+'。請修正後重貼，未寫入。');
+    const name=match[1].trim(),key=lb2NameKey_(name);
+    if(seen.has(key))lb2Fail_('名單有重複姓名：'+name+'，請核對後重貼。');
+    seen.add(key);(match[2]?names:blank).push(name);
+  }
+  if(!names.length)lb2Fail_('沒有標記 hadir 或正常出席的人員；未異動任何資料。');
+  if(names.length>40)lb2Fail_('每批最多40位正常出席人員，請分批。');
+  return {date,names,blank:blank.length,warning};
+}
+function lb2AttendanceReportPlan_(u,text){
+  lb2Require_(u,['admin','teacher','leader']);
+  const parsed=lb2AttendanceReportParse_(text),today=lb2Date_();
+  if(parsed.date>today)lb2Fail_('不能預先登記未來日期的出席。');
+  const sheet=lb2SS_().getSheetByName('簽到'+parsed.date);
+  if(parsed.date!==today&&!sheet)lb2Fail_('找不到指定日期的正式簽到工作表：'+parsed.date+'；未寫入，請核對日期。');
+  if(sheet&&sheet.getLastRow()>0&&JSON.stringify(sheet.getRange(1,1,1,5).getValues()[0])!==JSON.stringify(['時間','組別','姓名','狀態','備註']))lb2Fail_('簽到工作表欄位不符，未寫入。');
+  const cross=u.roles.some(r=>['admin','teacher'].includes(r)),roster=lb2Users_(),items=[],errors=[];
+  for(const name of parsed.names){
+    const matches=roster.filter(r=>(cross||String(r[0]).trim()===u.group)&&String(r[0]).trim()!==String(r[1]).trim()&&lb2NameKey_(r[1])===lb2NameKey_(name));
+    if(matches.length!==1){errors.push(name+'（'+(matches.length?'同名':'找不到可操作帳號')+'）');continue;}
+    const t=lb2Target_(u,String(matches[0][0]).trim(),String(matches[0][1]).trim());
+    const old=attendanceLatestRow_(sheet,t.group,t.name);
+    items.push({...t,old:old?{row:old.row,time:attendanceTime_(old.data[0]),status:String(old.data[3]||''),reason:String(old.data[4]||'')}:null});
+  }
+  if(errors.length)lb2Fail_('請先核對以下姓名，整批尚未送出：\n'+errors.join('\n'));
+  const summary='批次正常出席｜'+parsed.date+'\n正常出席：'+items.length+' 人；空白略過：'+parsed.blank+' 人\n'+(parsed.warning?parsed.warning+'\n':'')+items.map((x,i)=>(i+1)+'. '+x.group+' '+x.name+'：'+(x.old?x.old.status:'尚無紀錄')+' → 正常出席').join('\n')+'\n保留原備註；空白人員不異動。';
+  return {kind:'批次出席',date:parsed.date,items,summary};
+}
+function lb2ApplyAttendanceReport_(u,plan){
+  if(plan.date===lb2Date_()){
+    for(const x of plan.items){
+      const r=v2SignInLocked_({group:x.group,name:x.name,leaveType:'正常出席'},u);
+      if(!r||r.success!==true)throw Error('attendance write not confirmed');
+    }
+    return {success:true};
+  }
+  // Historical corrections only on an existing, validated attendance sheet.
+  // New rows use the actual entry timestamp, never an invented GPS or arrival time.
+  const sh=lb2SS_().getSheetByName('簽到'+plan.date);
+  if(!sh)throw Error('attendance sheet missing');
+  for(const x of plan.items){
+    if(x.old&&x.old.status==='正常出席')continue;
+    if(x.old)sh.getRange(x.old.row,4).setValue('正常出席');
+    else sh.appendRow([new Date(),attendanceText_(x.group),attendanceText_(x.name),'正常出席','']);
+    SpreadsheetApp.flush();
+    logAction(x.name,x.group,'批次補登出席','日期：'+plan.date+'；原狀態：'+(x.old?x.old.status:'尚無紀錄')+'；新狀態：正常出席；LINE人工代登',u.name);
+  }
+  return {success:true};
+}
+
 function lb2Plan_(u,parts){
   const [cmd,...args]=parts;
+  if(cmd==='批次出席')return lb2AttendanceReportPlan_(u,args[0]);
   let plan={kind:cmd,date:lb2Date_()};
   if(cmd==='批次加分'){
     lb2Require_(u,['admin','teacher','leader']);
@@ -244,6 +318,7 @@ function lb2ReceiptSheet_(){
   return sh;
 }
 function lb2Apply_(u,plan){
+  if(plan.kind==='批次出席')return lb2ApplyAttendanceReport_(u,plan);
   if(['請假','修改出席'].includes(plan.kind)){
     const p={group:plan.group,name:plan.name,leaveType:plan.status};
     if(!plan.keepReason)p.reason=plan.reason;
@@ -675,6 +750,7 @@ function lineBotCommand_(p){
     if(!payload||typeof payload.text!=='string'||payload.text.length>3000||!Number.isSafeInteger(payload.eventTime)||Math.abs(Date.now()-payload.eventTime)>600000)return denied;
     const text=payload.text.trim();
     if((raw.length>8000||payload.media)&&text!=='__HW_MEDIA__')return denied;
+    if(lb2AttendanceReportCandidate_(text))return v2WithLock(()=>lb2Preview_(lb2Actor_(uid),uid,['批次出席',text]));
     if(lbhwaSpecial_(text))return v2WithLock(()=>lbhwaRoute_(uid,text));
     if(lbhwSpecial_(text)||CacheService.getScriptCache().get(lbhwKey_(uid))){
       const homework=v2WithLock(()=>lbhwRoute_(uid,payload));
@@ -684,11 +760,11 @@ function lineBotCommand_(p){
       const u=lb2Actor_(uid),content=text.replace(/^解析測試[ \t\u3000]+/,'');
       lb2Require_(u,['admin','teacher','leader']);
       const r=lb2Natural_(u,uid,content,true);
-      return lb2Result_('17 LINE 聊天後端版本：17-stats-attendance-r1\n'+(r?r.message:'未找到可操作的姓名或格式。請核對正式名單與組別。')+'\n此功能不會寫入資料。');
+      return lb2Result_('17 LINE 聊天後端版本：17-batch-attendance-r1\n'+(r?r.message:'未找到可操作的姓名或格式。請核對正式名單與組別。')+'\n此功能不會寫入資料。');
     }
     if(['LINE版本','系統版本','LINE 版本'].includes(text)){
       const u=lb2Actor_(uid);
-      return lb2Result_('17 LINE 聊天後端版本：17-stats-attendance-r1\n目前帳號：'+u.group+' '+u.name+'\n權限：'+u.roles.map(r=>LB2_ROLES_[r]).join('、')+'\n正式寫入：'+(lb2Writes_(uid)?'已開啟':'未開啟'));
+      return lb2Result_('17 LINE 聊天後端版本：17-batch-attendance-r1\n目前帳號：'+u.group+' '+u.name+'\n權限：'+u.roles.map(r=>LB2_ROLES_[r]).join('、')+'\n正式寫入：'+(lb2Writes_(uid)?'已開啟':'未開啟'));
     }
     const match=/^(確認|取消) ([a-f0-9]{32})$/.exec(text);
     if(match)return v2WithLock(()=>lb2Confirm_(lb2Actor_(uid),uid,match[2],match[1]==='取消'));
