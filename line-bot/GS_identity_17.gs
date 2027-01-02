@@ -300,7 +300,10 @@ function lb2Plan_(u,parts){
   }else lb2Fail_('不支援的功能。');
   return plan;
 }
-function lb2PendingKey_(uid){return 'LB2_PENDING_'+lineHash_(uid);}
+// Scoped to a single signed execution; private cache keys remain byte-for-byte unchanged.
+let lb2GroupContext_='';
+function lb2ChatHash_(uid){return lineHash_(lb2GroupContext_?uid+'|'+lb2GroupContext_:uid);}
+function lb2PendingKey_(uid){return 'LB2_PENDING_'+lb2ChatHash_(uid);}
 function lb2Writes_(uid){
   const props=PropertiesService.getScriptProperties();
   if(!lb2Allowed_(props,uid))return false;
@@ -374,7 +377,7 @@ function lb2Confirm_(u,uid,token,cancel){
   }
 }
 
-function lb2GuideKey_(uid){return 'LB2_GUIDE_'+lineHash_(uid);}
+function lb2GuideKey_(uid){return 'LB2_GUIDE_'+lb2ChatHash_(uid);}
 function lb2Page_(arr,page){
   if(!/^\d{1,3}$/.test(String(page||'0')))lb2Fail_('頁碼錯誤。');
   const index=Number(page||0),start=index*8;
@@ -740,14 +743,21 @@ function lineBotCommand_(p){
     const denied={success:false,error:'LINE 身分驗證未通過'};
     if(!/^[a-f0-9]{64}$/.test(secret)||!lb2Allowed_(props,uid)||
       !Number.isSafeInteger(ts)||Math.abs(Date.now()-ts)>60000||typeof sig!=='string'||!/^[a-f0-9]{64}$/.test(sig)||typeof raw!=='string'||raw.length>7100000)return denied;
-    const expected=Utilities.computeHmacSha256Signature('17|lineBotCommand|'+ts+'|'+uid+'|'+raw,secret,Utilities.Charset.UTF_8).map(b=>('0'+(b&255).toString(16)).slice(-2)).join('');
+    const payload=JSON.parse(raw);
+    const groupMode=!!payload&&Object.prototype.hasOwnProperty.call(payload,'groupId');
+    if(groupMode&&(typeof payload.groupId!=='string'||!/^C[0-9a-f]{32}$/.test(payload.groupId)||payload.media))return denied;
+    const expected=Utilities.computeHmacSha256Signature('17|'+(groupMode?'lineBotGroupCommand':'lineBotCommand')+'|'+ts+'|'+uid+'|'+raw,secret,Utilities.Charset.UTF_8).map(b=>('0'+(b&255).toString(16)).slice(-2)).join('');
     let diff=0;for(let i=0;i<64;i++)diff|=expected.charCodeAt(i)^sig.charCodeAt(i);
     if(diff!==0)return denied;
-    const payload=JSON.parse(raw);
     if(!payload||typeof payload.text!=='string'||payload.text.length>3000||!Number.isSafeInteger(payload.eventTime)||Math.abs(Date.now()-payload.eventTime)>600000)return denied;
     const text=payload.text.trim();
+    if(groupMode)return lb2GroupCommand_(uid,payload);
     if((raw.length>8000||payload.media)&&text!=='__HW_MEDIA__')return denied;
     if(lb2AttendanceReportCandidate_(text))return v2WithLock(()=>lb2Preview_(lb2Actor_(uid),uid,['批次出席',text]));
+    return lb2DispatchCommand_(uid,payload,text);
+  }catch(e){return e&&e.lb2Safe?lb2Result_(e.message,[],e.lb2Url||''):{success:false,error:'暫時無法完成操作，請稍後查詢正式資料。'};}
+}
+function lb2DispatchCommand_(uid,payload,text){
     if(lbhwaSpecial_(text))return v2WithLock(()=>lbhwaRoute_(uid,text));
     if(lbhwSpecial_(text)||CacheService.getScriptCache().get(lbhwKey_(uid))){
       const homework=v2WithLock(()=>lbhwRoute_(uid,payload));
@@ -757,11 +767,11 @@ function lineBotCommand_(p){
       const u=lb2Actor_(uid),content=text.replace(/^解析測試[ \t\u3000]+/,'');
       lb2Require_(u,['admin','teacher','leader']);
       const r=lb2Natural_(u,uid,content,true);
-      return lb2Result_('17 LINE 聊天後端版本：17-image-announcement-r1\n'+(r?r.message:'未找到可操作的姓名或格式。請核對正式名單與組別。')+'\n此功能不會寫入資料。');
+      return lb2Result_('17 LINE 聊天後端版本：17-group-r1\n'+(r?r.message:'未找到可操作的姓名或格式。請核對正式名單與組別。')+'\n此功能不會寫入資料。');
     }
     if(['LINE版本','系統版本','LINE 版本'].includes(text)){
       const u=lb2Actor_(uid);
-      return lb2Result_('17 LINE 聊天後端版本：17-image-announcement-r1\n目前帳號：'+u.group+' '+u.name+'\n權限：'+u.roles.map(r=>LB2_ROLES_[r]).join('、')+'\n正式寫入：'+(lb2Writes_(uid)?'已開啟':'未開啟'));
+      return lb2Result_('17 LINE 聊天後端版本：17-group-r1\n目前帳號：'+u.group+' '+u.name+'\n權限：'+u.roles.map(r=>LB2_ROLES_[r]).join('、')+'\n正式寫入：'+(lb2Writes_(uid)?'已開啟':'未開啟'));
     }
     const match=/^(確認|取消) ([a-f0-9]{32})$/.exec(text);
     if(match)return v2WithLock(()=>lb2Confirm_(lb2Actor_(uid),uid,match[2],match[1]==='取消'));
@@ -798,8 +808,31 @@ function lineBotCommand_(p){
       return lb2Help_(user,cmd);
     }
     return lb2Read_(user,parts,uid)||lb2Result_('請輸入「選單」查看可用功能。');
-  }catch(e){return e&&e.lb2Safe?lb2Result_(e.message,[],e.lb2Url||''):{success:false,error:'暫時無法完成操作，請稍後查詢正式資料。'};}
 }
+function lb2GroupCommand_(uid,payload){
+  const previous=lb2GroupContext_;
+  lb2GroupContext_=payload.groupId;
+  const done=r=>({...r,groupMode:true});
+  try{
+    const u=lb2Actor_(uid);
+    lb2Require_(u,['admin','teacher','leader']);
+    const text=payload.text.trim(),parts=text.split(/[｜|]/).map(v=>v.trim()),cmd=parts[0];
+    if(['選單','功能','測試','測試選單'].includes(cmd)){
+      const labels=['代為簽到','請假','修改出席','加分','批次加分','最新公告','統計圖表','未交名單'];
+      if(u.roles.some(r=>['admin','teacher'].includes(r)))labels.push('發布公告','設定考試','考試狀態');
+      return done(lb2Result_('群組管理指令（每次請加班期）\n例如：17 姓名 正常出席\n17 加分圖表\n私人資料與附件請至一對一聊天室。',labels.map(s=>lb2Button_(s,s))));
+    }
+    if(/^(__HW_|交作業|作業(?:選主題|頁|選項|下一題|略過|上一題|心得完成|清除心得|附件完成|移除附件|修改|預覽頁|暫停|放棄|重新開始|內容)|確認作業|取消作業|個人作業紀錄|作業紀錄|繳交紀錄|出席狀態|簽到|我的帳號|LINE ?版本|系統版本|解析測試)/.test(text)||
+       (['統計圖表','出席圖表','作業圖表','加分圖表','成績圖表'].includes(cmd)&&parts[1]==='本人')){
+      return done(lb2Result_('此功能請在私人聊天室使用，避免在群組公開個人資料。'));
+    }
+    if(payload.text.length>3000)return done(lb2Result_('訊息太長。'));
+    // Staff permissions, validation, locks and receipt tokens are still enforced by the original dispatcher.
+    return done(lb2DispatchCommand_(uid,payload,text));
+  }catch(e){return done(e&&e.lb2Safe?lb2Result_(e.message,[],e.lb2Url||''):{success:false,error:'群組操作未完成'});}
+  finally{lb2GroupContext_=previous;}
+}
+
 // 請在指定測試者完成唯讀/預覽測試後才由 Apps Script 擁有者手動執行。
 function enableLineBotPilotWrites(){PropertiesService.getScriptProperties().setProperty('LINE_BOT_WRITE_ENABLED','true');}
 function disableLineBotPilotWrites(){PropertiesService.getScriptProperties().deleteProperty('LINE_BOT_WRITE_ENABLED');}
@@ -835,7 +868,7 @@ function disableLineBotPublic(){
 
 // LINE homework pilot. Uses the existing HomeworkSettings, original Drive folder and homework writer.
 const LBHW_TTL_=1800,LBHW_FILE_BYTES_=5*1024*1024;
-function lbhwKey_(uid){return 'LBHW_'+lineHash_(uid);}
+function lbhwKey_(uid){return 'LBHW_'+lb2ChatHash_(uid);}
 function lbhwEnabled_(uid){
   const p=PropertiesService.getScriptProperties();
   return lb2Allowed_(p,uid)&&p.getProperty('LINE_HOMEWORK_ENABLED')==='true'&&
@@ -1183,7 +1216,7 @@ function enableLineHomeworkManagementPilot(){
 }
 function disableLineHomeworkManagement(){lbhwaProps_().deleteProperty('LINE_HOMEWORK_MANAGE_ENABLED');}
 function lbhwaAdmin_(u){return u.roles.some(r=>['admin','teacher'].includes(r));}
-function lbhwaKey_(uid){return 'LINE_HWA_'+lineHash_(uid);}
+function lbhwaKey_(uid){return 'LINE_HWA_'+lb2ChatHash_(uid);}
 function lbhwaSpecial_(s){return lbhweSpecial_(s)||/^(?:設定作業|作業管理|作業紀錄|個人作業紀錄|新增作業|修改作業|複製作業|新增題目|停止繳交|重新開放|繳交紀錄|未交名單|取消設定作業)(?:$|[｜|\s])|^【(?:新增作業|修改作業|複製作業)】|^確認設定作業 [a-f0-9]{32}$/.test(s);}
 function lbhwaMenu_(u){
   const labels=lbhwaAdmin_(u)?['新增作業','修改作業','複製作業','新增題目','停止繳交','重新開放','繳交紀錄','未交名單','個人作業紀錄','免催繳管理']:lb2IsStaff_(u)?['繳交紀錄','未交名單','個人作業紀錄','免催繳管理']:['個人作業紀錄'];
@@ -1403,7 +1436,7 @@ function lbhweActive_(map,topic,g,n){
   const long=map.get(lbhweKey_('長期','',g,n)),single=map.get(lbhweKey_('單次',topic,g,n));
   return long&&long.active?long:single&&single.active?single:null;
 }
-function lbhweCacheKey_(uid){return 'LINE_HWE_'+lineHash_(uid);}
+function lbhweCacheKey_(uid){return 'LINE_HWE_'+lb2ChatHash_(uid);}
 function lbhwePending_(uid){const raw=CacheService.getScriptCache().get(lbhweCacheKey_(uid));return raw?JSON.parse(raw):null;}
 function lbhweSpecial_(s){return /^(?:免催繳管理|單次免催繳|長期免催繳|免催繳名單|長期免催繳名單|取消單次免催繳|取消長期免催繳|取消免催繳設定|完整未交名單)(?:$|[｜|\s])/.test(s);}
 function lbhweRequire_(u){if(!lb2IsStaff_(u))lb2Fail_('只有管理員、老師及組長可以管理免催繳。');}
